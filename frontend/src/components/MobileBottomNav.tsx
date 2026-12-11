@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.js';
 import { getUserSlug, getUserHomePath } from '../services/api.js';
-import { Compass, QrCode, User, Trophy, LayoutDashboard, PlusCircle, ScanLine, FileBadge2 } from 'lucide-react';
+import { Compass, QrCode, User, Trophy, LayoutDashboard, PlusCircle, ScanLine, FileBadge2, Home } from 'lucide-react';
 
 export const MobileBottomNav: React.FC = () => {
   const { user } = useAuth();
@@ -77,6 +77,18 @@ export const MobileBottomNav: React.FC = () => {
           </>
         ) : (
           <>
+            <Link
+              to="/"
+              className={`flex flex-col items-center py-1 px-2 text-[10px] font-medium transition-colors ${
+                isActive('/')
+                  ? 'text-[#11468C] dark:text-[#0798F2] font-bold'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <Home className="w-5 h-5 mb-0.5" />
+              <span>Home</span>
+            </Link>
+
             <Link
               to="/events"
               className={`flex flex-col items-center py-1 px-2 text-[10px] font-medium transition-colors ${
