@@ -436,7 +436,16 @@ export const EventDetail: React.FC = () => {
             </div>
 
             {/* Register CTA Button */}
-            {event.isSoldOut ? (
+            {user?.role === 'organizer' ? (
+              <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center space-y-1.5">
+                <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Organizer Account — Registration Disabled
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Only participant accounts can register for events or hackathons.
+                </div>
+              </div>
+            ) : event.isSoldOut ? (
               <button
                 disabled
                 className="w-full py-3.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-500 font-bold text-sm cursor-not-allowed"

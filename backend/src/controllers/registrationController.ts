@@ -20,6 +20,14 @@ export const registerForEvent = async (req: AuthRequest, res: Response): Promise
       return;
     }
 
+    if (req.user?.role === 'organizer') {
+      res.status(403).json({
+        success: false,
+        message: 'Organizer accounts cannot register for events or hackathons. Please use a participant account.',
+      });
+      return;
+    }
+
     if (!eventId) {
       res.status(400).json({ success: false, message: 'Event ID is required' });
       return;
