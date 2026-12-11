@@ -5,6 +5,14 @@ node_modules/
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*service-account*.json
+firebase-adminsdk-*.json
+
+# Runtime uploads
+backend/uploads/submissions/
+backend/uploads/certificates/*.pdf
 
 # Build files
 dist/
