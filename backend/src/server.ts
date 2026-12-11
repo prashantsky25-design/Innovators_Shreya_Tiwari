@@ -5,7 +5,7 @@ import morgan from 'morgan';
 import path from 'path';
 import fs from 'fs';
 import { config } from './config/env.js';
-import { connectDB } from './config/db.js';
+import { connectDB, disconnectDB } from './config/db.js';
 import { initQueue, EventJobPayload } from './config/queue.js';
 import { sendEmail } from './services/emailService.js';
 import { seedInitialData } from './utils/seedData.js';
@@ -124,10 +124,17 @@ const startServer = async () => {
 
     app.listen(config.port, '0.0.0.0', () => {
       console.log(`=======================================================`);
-      console.log(`🚀 Elevate Server active on port: ${config.port}`);
+      console.log(`🚀 NexusGate Server active on port: ${config.port}`);
       console.log(`📡 Health Check: http://localhost:${config.port}/api/health`);
       console.log(`=======================================================`);
     });
+
+    const gracefulShutdown = async () => {
+      await disconnectDB().catch(() => {});
+      process.exit(0);
+    };
+    process.on('SIGINT', gracefulShutdown);
+    process.on('SIGTERM', gracefulShutdown);
   } catch (err: any) {
     console.error('Fatal server boot error:', err);
     process.exit(1);

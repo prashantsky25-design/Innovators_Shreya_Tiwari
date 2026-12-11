@@ -49,7 +49,7 @@ export const Navbar: React.FC = () => {
         : accent === 'emerald'
         ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800'
         : 'bg-[#0798F2]/12 dark:bg-[#0798F2]/20 text-[#11468C] dark:text-[#0798F2] font-bold border border-[#0798F2]/30';
-    return `flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm transition-all ${
+    return `flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-sm whitespace-nowrap shrink-0 transition-all ${
       isActive(path)
         ? activeColors
         : 'text-slate-600 dark:text-slate-300 hover:text-[#11468C] dark:hover:text-[#0798F2] hover:bg-[#F2C4B3]/15 dark:hover:bg-slate-800/70 font-medium border border-transparent'
@@ -60,20 +60,20 @@ export const Navbar: React.FC = () => {
     <nav className="sticky top-0 z-40 w-full backdrop-blur-xl bg-white/92 dark:bg-[#07152B]/92 border-b border-slate-200/80 dark:border-[#0F528C]/40 transition-colors">
       <div className="h-1 w-full bg-gradient-to-r from-[#11468C] via-[#0798F2] to-[#F2BC79]" />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 sm:h-20 gap-4">
+        <div className="flex items-center justify-between h-16 sm:h-18 gap-2 sm:gap-4">
           {/* Brand Logo */}
-          <Link to="/" className="flex items-center gap-3 group py-1 shrink-0">
-            <div className="h-11 sm:h-14 px-2.5 sm:px-3 py-1 rounded-2xl bg-white shadow-sm border border-slate-200/90 flex items-center justify-center group-hover:scale-[1.03] transition-transform">
+          <Link to="/" className="flex items-center gap-2 group py-1 shrink-0">
+            <div className="h-10 sm:h-12 px-2.5 py-1 rounded-xl bg-white shadow-sm border border-slate-200/90 flex items-center justify-center group-hover:scale-[1.03] transition-transform">
               <img
                 src="/logo.png"
                 alt="NexusGate — Events, Hackathons & Verified Access"
-                className="h-8 sm:h-11 w-auto object-contain"
+                className="h-7 sm:h-9 w-auto object-contain"
               />
             </div>
           </Link>
 
           {/* Desktop Role-Aware Navigation Links */}
-          <div className="hidden md:flex items-center gap-1.5 bg-slate-50/80 dark:bg-slate-900/70 px-2 py-1.5 rounded-2xl border border-slate-200/70 dark:border-slate-800">
+          <div className="hidden md:flex items-center gap-1 bg-slate-50/90 dark:bg-slate-900/80 px-1.5 py-1.5 rounded-2xl border border-slate-200/70 dark:border-slate-800 overflow-x-auto max-w-full scrollbar-none">
             <Link to="/" className={navLinkClass('/')}>
               <Home className="w-4 h-4 text-[#11468C] dark:text-[#0798F2]" />
               Home

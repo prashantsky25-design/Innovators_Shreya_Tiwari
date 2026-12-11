@@ -10,6 +10,17 @@ interface AuthContextType {
   refreshUser: () => Promise<void>;
 }
 
+const USER_STORAGE_KEY = 'nexusgate_user';
+
+const readCachedUser = (): User | null => {
+  try {
+    const raw = localStorage.getItem(USER_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
 const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
@@ -19,27 +30,30 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<User | null>(() => (getAuthToken() ? readCachedUser() : null));
+  const [loading, setLoading] = useState<boolean>(() => Boolean(getAuthToken() && !readCachedUser()));
 
   const refreshUser = async () => {
     try {
       const token = getAuthToken();
       if (!token) {
+        localStorage.removeItem(USER_STORAGE_KEY);
         setUser(null);
         setLoading(false);
         return;
       }
       const data = await api.getMe();
       if (data.success && data.user) {
+        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(data.user));
         setUser(data.user);
-      } else {
+      }
+    } catch (err: any) {
+      // Only clear auth on explicit 401/403 (keep cached user on transient server/network hiccups)
+      if (err?.status === 401 || err?.status === 403) {
         removeAuthToken();
+        localStorage.removeItem(USER_STORAGE_KEY);
         setUser(null);
       }
-    } catch (err) {
-      removeAuthToken();
-      setUser(null);
     } finally {
       setLoading(false);
     }
@@ -51,11 +65,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = (token: string, userData: User) => {
     setAuthToken(token);
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(userData));
     setUser(userData);
   };
 
   const logout = () => {
     removeAuthToken();
+    localStorage.removeItem(USER_STORAGE_KEY);
     setUser(null);
   };
 

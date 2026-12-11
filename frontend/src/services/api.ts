@@ -54,7 +54,9 @@ export const apiFetch = async (endpoint: string, options: RequestInit = {}): Pro
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.message || `Request failed with status ${response.status}`);
+    const err: any = new Error(data.message || `Request failed with status ${response.status}`);
+    err.status = response.status;
+    throw err;
   }
 
   return data;
