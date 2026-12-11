@@ -1,18 +1,39 @@
 import mongoose from 'mongoose';
+import fs from 'fs';
+import path from 'path';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { config } from './env.js';
 
 let mongod: MongoMemoryServer | null = null;
+
+const startLocalPersistentMongo = async (): Promise<string> => {
+  const dbPath = path.resolve(process.cwd(), '.local-mongo-data');
+  try {
+    if (!fs.existsSync(dbPath)) {
+      fs.mkdirSync(dbPath, { recursive: true });
+    }
+    mongod = await MongoMemoryServer.create({
+      instance: {
+        dbPath,
+        storageEngine: 'wiredTiger',
+      },
+    });
+    console.log(`✅ Local persistent MongoDB started at: ${mongod.getUri()} (data: ${dbPath})`);
+    return mongod.getUri();
+  } catch (err: any) {
+    console.warn(`⚠️ Persistent dbPath fallback (${err.message}); starting ephemeral MongoMemoryServer...`);
+    mongod = await MongoMemoryServer.create();
+    return mongod.getUri();
+  }
+};
 
 export const connectDB = async (): Promise<void> => {
   try {
     let uri = config.mongoUri;
 
     if (!uri) {
-      console.log('🔄 No MONGODB_URI provided. Initializing embedded in-memory MongoDB server...');
-      mongod = await MongoMemoryServer.create();
-      uri = mongod.getUri();
-      console.log(`✅ In-memory MongoDB server started at: ${uri}`);
+      console.log('🔄 No MONGODB_URI provided. Initializing local persistent MongoDB server...');
+      uri = await startLocalPersistentMongo();
     } else {
       console.log(`🔄 Connecting to configured MongoDB instance...`);
     }
@@ -23,14 +44,11 @@ export const connectDB = async (): Promise<void> => {
 
     console.log(`🎉 MongoDB successfully connected: ${mongoose.connection.host}/${mongoose.connection.name}`);
   } catch (err: any) {
-    console.warn(`⚠️ Failed connecting to primary MongoDB (${err.message}). Falling back to embedded MongoMemoryServer...`);
+    console.warn(`⚠️ Failed connecting to primary MongoDB (${err.message}). Falling back to local MongoDB...`);
     try {
-      if (!mongod) {
-        mongod = await MongoMemoryServer.create();
-      }
-      const memoryUri = mongod.getUri();
+      const memoryUri = await startLocalPersistentMongo();
       await mongoose.connect(memoryUri);
-      console.log(`🎉 Connected to embedded fallback MongoDB: ${memoryUri}`);
+      console.log(`🎉 Connected to local fallback MongoDB: ${memoryUri}`);
     } catch (fallbackErr: any) {
       console.error('❌ Catastrophic MongoDB initialization error:', fallbackErr);
       process.exit(1);

@@ -10,9 +10,11 @@ node_modules/
 *service-account*.json
 firebase-adminsdk-*.json
 
-# Runtime uploads
+# Runtime uploads & local DB data
 backend/uploads/submissions/
 backend/uploads/certificates/*.pdf
+.local-mongo-data/
+backend/.local-mongo-data/
 
 # Build files
 dist/
