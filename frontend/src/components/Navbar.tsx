@@ -66,7 +66,7 @@ export const Navbar: React.FC = () => {
             <div className="h-11 sm:h-14 px-2.5 sm:px-3 py-1 rounded-2xl bg-white shadow-sm border border-slate-200/90 flex items-center justify-center group-hover:scale-[1.03] transition-transform">
               <img
                 src="/logo.png"
-                alt="Elevate — From Connections to Creations"
+                alt="NexusGate — Events, Hackathons & Verified Access"
                 className="h-8 sm:h-11 w-auto object-contain"
               />
             </div>

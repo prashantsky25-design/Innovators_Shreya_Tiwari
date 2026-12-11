@@ -56,7 +56,7 @@ export const LandingPage: React.FC = () => {
             <div className="p-3 sm:p-5 rounded-3xl bg-white shadow-xl shadow-[#11468C]/10 border border-[#F2C4B3]/60 dark:border-slate-700/80 inline-flex items-center justify-center">
               <img
                 src="/logo.png"
-                alt="Elevate — From Connections to Creations"
+                alt="NexusGate — Events, Hackathons & Verified Access"
                 className="h-20 sm:h-28 md:h-32 w-auto object-contain"
               />
             </div>

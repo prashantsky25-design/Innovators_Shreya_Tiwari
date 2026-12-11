@@ -1,7 +1,7 @@
-# Elevate — From Connections to Creations
+# NexusGate — Events, Hackathons & Verified Access
 
 <div align="center">
-  <img src="frontend/public/logo.png" alt="Elevate Logo" width="460" />
+  <img src="frontend/public/logo.png" alt="NexusGate Logo" width="460" />
   <p><strong>A Student-First Platform for Hyperlocal Events, Hackathons, Gate QR Passes, and AI-Assisted Sponsor Certificates</strong></p>
 
   [![Live Demo](https://img.shields.io/badge/🌐_Live_Demo-innovators--gamma.vercel.app-11468C?style=for-the-badge&logo=vercel&logoColor=white)](https://innovators-gamma.vercel.app/)
@@ -22,9 +22,9 @@
 
 ---
 
-## 👋 What Is Elevate? (Plain-English Overview)
+## 👋 What Is NexusGate? (Plain-English Overview)
 
-**Elevate** is a full-stack web platform built for **students, campus communities, and event organizers** to run **Events** (meetups, workshops, summits) and **Hackathons** end-to-end in one place.
+**NexusGate** is a full-stack web platform built for **students, campus communities, and event organizers** to run **Events** (meetups, workshops, summits) and **Hackathons** end-to-end in one place.
 
 If you are new to this project, here is the core idea in 4 simple steps:
 

@@ -716,7 +716,7 @@ export const CertificateEditorPage: React.FC = () => {
                 className="w-8 h-8 rounded-full mx-auto flex items-center justify-center text-white font-bold text-xs"
                 style={{ backgroundColor: primaryColor }}
               >
-                EL
+                NG
               </div>
               <h2
                 className="text-base sm:text-xl font-extrabold tracking-wide"

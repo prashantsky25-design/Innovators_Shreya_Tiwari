@@ -222,7 +222,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">Sign in with Google</h3>
-                  <p className="text-[11px] text-slate-500">to continue to Elevate</p>
+                  <p className="text-[11px] text-slate-500">to continue to NexusGate</p>
                 </div>
               </div>
               <button
@@ -368,7 +368,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
 
             {/* Footer Notice */}
             <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-400 text-center">
-              Elevate uses industry-standard OAuth2 to safely connect your profile.
+              NexusGate uses industry-standard OAuth2 to safely connect your profile.
             </div>
           </div>
         </div>

@@ -164,10 +164,10 @@ export const generateCertificatePdf = async (data: CertificateData): Promise<str
       doc.polygon([width - 28, height - 28], [width - 28 - cornerSize, height - 28], [width - 28, height - 28 - cornerSize]).fill(accentColor);
     }
 
-    // 3. Header Seal (Elevate)
+    // 3. Header Seal (NexusGate)
     doc.circle(width / 2, 62, 18).fill(primaryColor);
     doc.fillColor('#ffffff').fontSize(12).font(fonts.bold)
-      .text('EL', width / 2 - 12, 56, { width: 24, align: 'center' });
+      .text('NG', width / 2 - 12, 56, { width: 24, align: 'center' });
 
     // 4. Certificate Title & Subtitle (Unified Font Family)
     const defaultTitle =
@@ -201,7 +201,7 @@ export const generateCertificatePdf = async (data: CertificateData): Promise<str
 
     const kindLabel = data.eventType === 'hackathon' ? 'Hackathon' : 'Event';
     doc.fillColor(mutedTextColor).fontSize(10.5).font(fonts.regular)
-      .text(`Conducted on ${data.eventDate} • Elevate Verified ${kindLabel}`, 40, 282, {
+      .text(`Conducted on ${data.eventDate} • NexusGate Verified ${kindLabel}`, 40, 282, {
         width: width - 80,
         align: 'center',
       });
@@ -260,14 +260,14 @@ export const generateCertificatePdf = async (data: CertificateData): Promise<str
     doc.fillColor(textColor).fontSize(11.5).font(fonts.bold)
       .text(data.organizerName || 'Authorized Organizer', sigX, sigY + 8, { width: 190, align: 'center' });
     doc.fillColor(mutedTextColor).fontSize(9.5).font(fonts.regular)
-      .text(data.organizerRole || 'Elevate Program Committee', sigX, sigY + 24, { width: 190, align: 'center' });
+      .text(data.organizerRole || 'NexusGate Program Committee', sigX, sigY + 24, { width: 190, align: 'center' });
 
     // Certificate Serial & Theme Seal (Bottom Center)
     doc.fillColor(mutedTextColor).fontSize(9).font(fonts.bold)
       .text(`CERTIFICATE ID: ${data.certificateId}`, 0, height - 96, { align: 'center' });
     doc.fillColor(subtleColor).fontSize(8).font(fonts.regular)
       .text(
-        `Theme: ${data.template?.themeName || 'Elevate Standard'} • Cryptographically Verifiable`,
+        `Theme: ${data.template?.themeName || 'NexusGate Standard'} • Cryptographically Verifiable`,
         0,
         height - 82,
         { align: 'center' }

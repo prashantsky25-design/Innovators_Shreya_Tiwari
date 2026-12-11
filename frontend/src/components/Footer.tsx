@@ -20,14 +20,14 @@ export const Footer: React.FC = () => {
               <div className="h-12 px-3 py-1.5 rounded-2xl bg-white shadow-xs border border-[#F2C4B3]/70 dark:border-slate-700 flex items-center justify-center">
                 <img
                   src="/logo.png"
-                  alt="Elevate — From Connections to Creations"
+                  alt="NexusGate — Events, Hackathons & Verified Access"
                   className="h-9 w-auto object-contain"
                 />
               </div>
             </Link>
 
             <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#11468C] dark:text-[#F2BC79]">
-              ELEVATE · HYPERLOCAL STUDENT &amp; BUILDER HUB
+              NEXUSGATE · HYPERLOCAL STUDENT &amp; BUILDER HUB
             </div>
 
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed max-w-xs">
@@ -135,7 +135,7 @@ export const Footer: React.FC = () => {
             <div className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
               <div className="flex items-center gap-2">
                 <Mail className="w-3.5 h-3.5 text-[#0798F2] shrink-0" />
-                <span>hello@elevatehub.io</span>
+                <span>hello@nexusgate.io</span>
               </div>
               <div className="flex items-center gap-2">
                 <MapPin className="w-3.5 h-3.5 text-[#0F528C] dark:text-[#F2BC79] shrink-0" />
@@ -179,7 +179,7 @@ export const Footer: React.FC = () => {
         {/* Bottom Copyright Bar */}
         <div className="mt-4 pt-4 border-t border-[#E8DFD3]/70 dark:border-slate-800/70 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-500 dark:text-slate-400">
           <div>
-            © {new Date().getFullYear()} Elevate | Hyperlocal Student &amp; Builder Community. All rights reserved.
+            © {new Date().getFullYear()} NexusGate | Hyperlocal Student &amp; Builder Community. All rights reserved.
           </div>
           <div className="flex items-center gap-4">
             <span>Privacy Policy</span>
