@@ -49,10 +49,11 @@ export const Footer: React.FC = () => {
                 </svg>
               </a>
               <a
-                href="#social-linkedin"
-                aria-label="LinkedIn"
-                onClick={(e) => e.preventDefault()}
-                className="w-9 h-9 rounded-full bg-white dark:bg-slate-900 border border-[#E8DFD3] dark:border-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-indigo-600 hover:border-indigo-300 transition-colors shadow-2xs"
+                href="https://www.linkedin.com/in/prashant-sk-yadav"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="LinkedIn — Prashant Yadav"
+                className="w-9 h-9 rounded-full bg-white dark:bg-slate-900 border border-[#E8DFD3] dark:border-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-[#0798F2] hover:border-[#0798F2] transition-colors shadow-2xs"
               >
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
@@ -162,8 +163,21 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
+        {/* Developer Attribution Bar */}
+        <div className="mt-10 pt-5 border-t border-[#E8DFD3] dark:border-slate-800 text-center text-xs text-slate-600 dark:text-slate-400">
+          Developed by :{' '}
+          <a
+            href="https://www.linkedin.com/in/prashant-sk-yadav"
+            target="_blank"
+            rel="noreferrer"
+            className="font-bold text-[#11468C] dark:text-[#F2BC79] hover:text-[#0798F2] hover:underline"
+          >
+            Prashant Yadav
+          </a>
+        </div>
+
         {/* Bottom Copyright Bar */}
-        <div className="mt-10 pt-5 border-t border-[#E8DFD3] dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="mt-4 pt-4 border-t border-[#E8DFD3]/70 dark:border-slate-800/70 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-500 dark:text-slate-400">
           <div>
             © {new Date().getFullYear()} Elevate | Hyperlocal Student &amp; Builder Community. All rights reserved.
           </div>
