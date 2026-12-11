@@ -9,27 +9,51 @@ import {
   Lock,
   ArrowUpRight,
   TrendingUp,
+  Gift,
 } from 'lucide-react';
 
 export const RewardsPage: React.FC = () => {
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [sizeMap, setSizeMap] = useState<Record<string, string>>({});
+  const [claimBanner, setClaimBanner] = useState('');
+
+  const fetchRewards = async () => {
+    try {
+      const res = await api.getRewardsDashboard();
+      if (res.success) {
+        setData(res);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchRewards = async () => {
-      try {
-        const res = await api.getRewardsDashboard();
-        if (res.success) {
-          setData(res);
-        }
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchRewards();
   }, []);
+
+  const handleClaimGoodie = async (goodieId: string) => {
+    setClaimingId(goodieId);
+    setClaimBanner('');
+    try {
+      const res = await api.claimGoodie({
+        goodieId,
+        shippingSize: sizeMap[goodieId] || 'M',
+      });
+      if (res.success) {
+        setClaimBanner(res.message);
+        await fetchRewards();
+      }
+    } catch (err: any) {
+      alert(err.message || 'Could not claim goodie');
+    } finally {
+      setClaimingId(null);
+    }
+  };
 
   if (loading) {
     return (
@@ -79,9 +103,121 @@ export const RewardsPage: React.FC = () => {
             />
           </div>
           <div className="text-[11px] text-amber-100">
-            Earn +10 EventCoins for each verified event attendance. Unlocks special badges and rewards!
+            Earn +10 EventCoins for each verified event attendance. Reach 100 Coins to claim official NexusGate Goodies!
           </div>
         </div>
+      </div>
+
+      {claimBanner && (
+        <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2">
+          <Gift className="w-4 h-4 shrink-0" />
+          <span>{claimBanner}</span>
+        </div>
+      )}
+
+      {/* 100-Coin Goodies Vault */}
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-[#11468C] dark:text-white flex items-center gap-2">
+              <Gift className="w-5 h-5 text-[#0798F2]" />
+              100-Coin Goodies Vault
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Once you earn 100 EventCoins, redeem any official NexusGate swag below!
+            </p>
+          </div>
+          <div className="text-xs font-bold px-3 py-1.5 rounded-full bg-[#FDF7F4] dark:bg-slate-800 border border-[#F2BC79]/60 text-[#11468C] dark:text-[#F2BC79] self-start">
+            {data?.canClaimGoodies
+              ? '🎉 Unlocked! Ready to Claim'
+              : `${Math.max(0, 100 - (data?.balance || 0))} more Coins to unlock`}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {data?.goodiesCatalog?.map((g: any) => (
+            <div
+              key={g.id}
+              className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between space-y-4"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-2xl">{g.badge}</span>
+                  <span className="px-2.5 py-1 rounded-full bg-[#F2BC79]/25 text-[#11468C] dark:text-[#F2BC79] text-[11px] font-extrabold">
+                    {g.coinsCost} Coins
+                  </span>
+                </div>
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white">{g.name}</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {g.description}
+                </p>
+              </div>
+
+              <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                {g.requiresSize && (
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-500 font-semibold">Size</span>
+                    <select
+                      value={sizeMap[g.id] || 'M'}
+                      onChange={(e) => setSizeMap({ ...sizeMap, [g.id]: e.target.value })}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white"
+                    >
+                      <option value="S">S</option>
+                      <option value="M">M</option>
+                      <option value="L">L</option>
+                      <option value="XL">XL</option>
+                    </select>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!data?.canClaimGoodies || claimingId === g.id}
+                  onClick={() => handleClaimGoodie(g.id)}
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#11468C] to-[#0F528C] hover:from-[#0F528C] hover:to-[#0798F2] disabled:opacity-45 text-white text-xs font-bold shadow-sm transition-all"
+                >
+                  {claimingId === g.id
+                    ? 'Claiming...'
+                    : data?.canClaimGoodies
+                    ? 'Claim Goodie (100 Coins)'
+                    : 'Locked (Need 100 Coins)'}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Claimed Goodies Vouchers */}
+        {Array.isArray(data?.goodieClaims) && data.goodieClaims.length > 0 && (
+          <div className="p-5 rounded-3xl bg-[#FDF7F4] dark:bg-slate-900 border border-[#F2C4B3]/70 dark:border-slate-800 space-y-3">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-[#11468C] dark:text-[#F2BC79]">
+              My Claimed Goodie Vouchers
+            </div>
+            <div className="space-y-2">
+              {data.goodieClaims.map((c: any) => (
+                <div
+                  key={c._id}
+                  className="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                >
+                  <div>
+                    <span className="font-bold text-slate-900 dark:text-white">{c.goodieName}</span>
+                    {c.shippingSize && c.shippingSize !== 'N/A' && (
+                      <span className="text-slate-500 ml-2">(Size: {c.shippingSize})</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-extrabold px-2.5 py-1 rounded-lg bg-[#0798F2]/15 text-[#11468C] dark:text-[#0798F2]">
+                      {c.claimCode}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold uppercase">
+                      {c.status}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Milestone Achievements Grid */}

@@ -116,6 +116,8 @@ export const api = {
   // Rewards & Gamification
   getRewardsDashboard: () => apiFetch('/rewards/dashboard'),
   getLeaderboard: () => apiFetch('/rewards/leaderboard'),
+  claimGoodie: (body: { goodieId: string; shippingSize?: string; deliveryNote?: string }) =>
+    apiFetch('/rewards/claim-goodie', { method: 'POST', body: JSON.stringify(body) }),
 
   // Notifications
   getNotifications: () => apiFetch('/notifications'),

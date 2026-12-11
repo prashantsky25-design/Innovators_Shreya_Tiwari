@@ -2,7 +2,36 @@ import { Response } from 'express';
 import { User } from '../models/User.js';
 import { CoinTransaction } from '../models/CoinTransaction.js';
 import { Achievement } from '../models/Achievement.js';
+import { GoodieClaim } from '../models/GoodieClaim.js';
+import { Notification } from '../models/Notification.js';
 import { AuthRequest } from '../middleware/auth.js';
+
+export const GOODIES_CATALOG = [
+  {
+    id: 'nexusgate-hoodie',
+    name: 'NexusGate Official Developer Hoodie',
+    description: 'Heavyweight navy cotton hoodie with embroidered NexusGate crest.',
+    coinsCost: 100,
+    requiresSize: true,
+    badge: '🧥',
+  },
+  {
+    id: 'builder-swag-pack',
+    name: 'Builder Swag Pack (Tee + Stickers + Pin)',
+    description: 'Limited-edition hackathon tee, die-cut laptop stickers, and metal pin.',
+    coinsCost: 100,
+    requiresSize: true,
+    badge: '🎁',
+  },
+  {
+    id: 'desk-kit',
+    name: 'Developer Desk Kit (Bottle + Notebook)',
+    description: 'Insulated steel bottle and dot-grid hardcover engineering notebook.',
+    coinsCost: 100,
+    requiresSize: false,
+    badge: '🎒',
+  },
+];
 
 export const getRewardsDashboard = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -59,6 +88,8 @@ export const getRewardsDashboard = async (req: AuthRequest, res: Response): Prom
       levelBadge = '⚡';
     }
 
+    const goodieClaims = await GoodieClaim.find({ userId }).sort({ claimedAt: -1 });
+
     res.json({
       success: true,
       balance: user.eventCoinsBalance,
@@ -67,6 +98,9 @@ export const getRewardsDashboard = async (req: AuthRequest, res: Response): Prom
       level,
       levelBadge,
       centurionProgress,
+      canClaimGoodies: user.eventCoinsBalance >= 100,
+      goodiesCatalog: GOODIES_CATALOG,
+      goodieClaims,
       badges: user.badges,
       achievements: achievementsProgress,
       transactions,
@@ -101,6 +135,79 @@ export const getLeaderboard = async (req: AuthRequest, res: Response): Promise<v
     }));
 
     res.json({ success: true, leaderboard: ranked });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const claimGoodie = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?._id;
+    const { goodieId, shippingSize, deliveryNote } = req.body;
+
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required' });
+      return;
+    }
+
+    const goodie = GOODIES_CATALOG.find((g) => g.id === goodieId);
+    if (!goodie) {
+      res.status(404).json({ success: false, message: 'Selected goodie not found' });
+      return;
+    }
+
+    // Atomic balance deduction preventing double-claims
+    const updatedUser = await User.findOneAndUpdate(
+      { _id: userId, eventCoinsBalance: { $gte: goodie.coinsCost } },
+      { $inc: { eventCoinsBalance: -goodie.coinsCost } },
+      { new: true }
+    );
+
+    if (!updatedUser) {
+      res.status(400).json({
+        success: false,
+        message: `You need at least ${goodie.coinsCost} available EventCoins to claim this goodie.`,
+      });
+      return;
+    }
+
+    const claimCode = `NXG-GOODIE-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+
+    await CoinTransaction.create({
+      userId,
+      amount: -goodie.coinsCost,
+      balanceAfter: updatedUser.eventCoinsBalance,
+      type: 'redeem',
+      reason: `Redeemed ${goodie.coinsCost} EventCoins for ${goodie.name}`,
+      idempotencyKey: `goodie_${claimCode}`,
+    });
+
+    const claim = await GoodieClaim.create({
+      userId,
+      goodieId: goodie.id,
+      goodieName: goodie.name,
+      coinsCost: goodie.coinsCost,
+      claimCode,
+      shippingSize: goodie.requiresSize ? shippingSize || 'M' : 'N/A',
+      deliveryNote: deliveryNote || '',
+      status: 'claimed',
+      claimedAt: new Date(),
+    });
+
+    await Notification.create({
+      userId,
+      title: '🎁 Goodie Claimed!',
+      message: `You redeemed 100 EventCoins for "${goodie.name}". Claim Code: ${claimCode}`,
+      type: 'coins',
+      link: '/participant/rewards',
+    });
+
+    res.status(201).json({
+      success: true,
+      message: `Goodie claimed! Your voucher code is ${claimCode}.`,
+      claim,
+      newBalance: updatedUser.eventCoinsBalance,
+    });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
   }
