@@ -60,6 +60,7 @@ export const CreateEditEventPage: React.FC = () => {
   const [successMsg, setSuccessMsg] = useState('');
 
   // Form States
+  const [eventType, setEventType] = useState<'event' | 'hackathon'>('event');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [domain, setDomain] = useState('AI/ML');
@@ -68,6 +69,14 @@ export const CreateEditEventPage: React.FC = () => {
     'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1200&q=80'
   );
   const [eligibility, setEligibility] = useState('Open to All');
+
+  // Hackathon & Sponsor States
+  const [prizePool, setPrizePool] = useState('₹1,00,000 + Cloud Credits');
+  const [teamSizeMin, setTeamSizeMin] = useState('1');
+  const [teamSizeMax, setTeamSizeMax] = useState('4');
+  const [tracksInput, setTracksInput] = useState('AI Agents, FinTech, Open Innovation');
+  const [judgingInput, setJudgingInput] = useState('Innovation, Technical Execution, Real-World Impact, Live Demo');
+  const [sponsors, setSponsors] = useState<Array<{ name: string; tier: string; logoUrl: string }>>([]);
 
   // Step 2
   const [startDate, setStartDate] = useState('');
@@ -103,12 +112,21 @@ export const CreateEditEventPage: React.FC = () => {
         const res = await api.getEvent(id);
         if (res.success && res.event) {
           const ev = res.event;
+          setEventType(ev.eventType === 'hackathon' || ev.domain === 'Hackathons' ? 'hackathon' : 'event');
           setTitle(ev.title || '');
           setDescription(ev.description || '');
           setDomain(ev.domain || 'AI/ML');
           setTags(Array.isArray(ev.tags) ? ev.tags.join(', ') : '');
           setCoverImage(ev.coverImage || '');
           setEligibility(ev.eligibility || 'Open to All');
+          if (Array.isArray(ev.sponsors)) setSponsors(ev.sponsors);
+          if (ev.hackathonDetails) {
+            setPrizePool(ev.hackathonDetails.prizePool || '');
+            setTeamSizeMin(String(ev.hackathonDetails.teamSizeMin || 1));
+            setTeamSizeMax(String(ev.hackathonDetails.teamSizeMax || 4));
+            if (Array.isArray(ev.hackathonDetails.tracks)) setTracksInput(ev.hackathonDetails.tracks.join(', '));
+            if (Array.isArray(ev.hackathonDetails.judgingCriteria)) setJudgingInput(ev.hackathonDetails.judgingCriteria.join(', '));
+          }
 
           setStartDate(formatToDatetimeLocal(ev.startDate));
           setEndDate(formatToDatetimeLocal(ev.endDate));
@@ -147,10 +165,11 @@ export const CreateEditEventPage: React.FC = () => {
     setLoading(true);
     setError('');
 
-    const payload = {
+    const payload: any = {
+      eventType,
       title,
       description,
-      domain,
+      domain: eventType === 'hackathon' && domain !== 'Hackathons' ? domain : domain,
       tags: tags.split(',').map((t) => t.trim()),
       coverImage,
       eligibility,
@@ -167,8 +186,19 @@ export const CreateEditEventPage: React.FC = () => {
       instructions,
       certificateEnabled,
       galleryEnabled,
+      sponsors: sponsors.filter((s) => s.name.trim()),
       status: 'published',
     };
+
+    if (eventType === 'hackathon') {
+      payload.hackathonDetails = {
+        prizePool,
+        teamSizeMin: parseInt(teamSizeMin, 10) || 1,
+        teamSizeMax: parseInt(teamSizeMax, 10) || 4,
+        tracks: tracksInput.split(',').map((t) => t.trim()).filter(Boolean),
+        judgingCriteria: judgingInput.split(',').map((t) => t.trim()).filter(Boolean),
+      };
+    }
 
     try {
       if (isEditMode && id) {
@@ -323,7 +353,98 @@ export const CreateEditEventPage: React.FC = () => {
       <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl space-y-6">
         {currentStep === 1 && (
           <div className="space-y-4">
-            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Event Details & Domain</h3>
+            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">
+              Format, Details & Sponsors
+            </h3>
+
+            {/* Event vs Hackathon Division Selector */}
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setEventType('event')}
+                className={`p-3.5 rounded-2xl border-2 text-left transition-all ${
+                  eventType === 'event'
+                    ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40'
+                    : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                }`}
+              >
+                <div className="text-xs font-extrabold text-slate-900 dark:text-white">📅 Community Event</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Workshops, summits, meetups, seminars</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEventType('hackathon');
+                  setDomain('Hackathons');
+                }}
+                className={`p-3.5 rounded-2xl border-2 text-left transition-all ${
+                  eventType === 'hackathon'
+                    ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40'
+                    : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                }`}
+              >
+                <div className="text-xs font-extrabold text-slate-900 dark:text-white">🏆 Hackathon</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Teams, prize pools, tracks & judging</div>
+              </button>
+            </div>
+
+            {eventType === 'hackathon' && (
+              <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 space-y-3">
+                <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300 uppercase">
+                  Hackathon Configuration
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Prize Pool</label>
+                    <input
+                      type="text"
+                      value={prizePool}
+                      onChange={(e) => setPrizePool(e.target.value)}
+                      placeholder="e.g. ₹1,50,000"
+                      className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs dark:text-white"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Min Team Size</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={teamSizeMin}
+                      onChange={(e) => setTeamSizeMin(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs dark:text-white"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Max Team Size</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={teamSizeMax}
+                      onChange={(e) => setTeamSizeMax(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs dark:text-white"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Tracks (comma-separated)</label>
+                  <input
+                    type="text"
+                    value={tracksInput}
+                    onChange={(e) => setTracksInput(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs dark:text-white"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Judging Criteria (comma-separated)</label>
+                  <input
+                    type="text"
+                    value={judgingInput}
+                    onChange={(e) => setJudgingInput(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs dark:text-white"
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Event Title *</label>
@@ -376,6 +497,98 @@ export const CreateEditEventPage: React.FC = () => {
               />
             </div>
 
+            {/* Sponsors & Logos (used on Event Page + AI Certificate Agent) */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                    Sponsors & Logos (Optional)
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Shown on the {eventType} page and automatically embedded on custom certificates.
+                  </div>
+                </div>
+                {sponsors.length < 4 && (
+                  <button
+                    type="button"
+                    onClick={() => setSponsors([...sponsors, { name: '', tier: 'Partner', logoUrl: '' }])}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold"
+                  >
+                    + Add Sponsor
+                  </button>
+                )}
+              </div>
+
+              {sponsors.map((sp, idx) => (
+                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                  <input
+                    type="text"
+                    placeholder="Sponsor Name"
+                    value={sp.name}
+                    onChange={(e) => {
+                      const next = [...sponsors];
+                      next[idx] = { ...next[idx], name: e.target.value };
+                      setSponsors(next);
+                    }}
+                    className="sm:col-span-4 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs dark:text-white"
+                  />
+                  <select
+                    value={sp.tier || 'Partner'}
+                    onChange={(e) => {
+                      const next = [...sponsors];
+                      next[idx] = { ...next[idx], tier: e.target.value };
+                      setSponsors(next);
+                    }}
+                    className="sm:col-span-2 px-2 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs dark:text-white"
+                  >
+                    <option value="Title">Title</option>
+                    <option value="Gold">Gold</option>
+                    <option value="Silver">Silver</option>
+                    <option value="Partner">Partner</option>
+                  </select>
+                  <input
+                    type="url"
+                    placeholder="Logo PNG/JPG URL"
+                    value={sp.logoUrl?.startsWith('data:') ? 'Uploaded file' : sp.logoUrl || ''}
+                    onChange={(e) => {
+                      const next = [...sponsors];
+                      next[idx] = { ...next[idx], logoUrl: e.target.value };
+                      setSponsors(next);
+                    }}
+                    className="sm:col-span-4 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs dark:text-white"
+                  />
+                  <div className="sm:col-span-2 flex items-center gap-1.5">
+                    <label className="flex-1 text-center px-2 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 text-[11px] font-bold cursor-pointer">
+                      Upload
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const next = [...sponsors];
+                            next[idx] = { ...next[idx], logoUrl: String(reader.result || '') };
+                            setSponsors(next);
+                          };
+                          reader.readAsDataURL(f);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setSponsors(sponsors.filter((_, i) => i !== idx))}
+                      className="px-2 py-2 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 text-xs font-bold"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Description *</label>
               <textarea
@@ -388,15 +601,60 @@ export const CreateEditEventPage: React.FC = () => {
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Cover Image URL</label>
-              <input
-                type="url"
-                value={coverImage}
-                onChange={(e) => setCoverImage(e.target.value)}
-                placeholder="https://images.unsplash.com/..."
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
-              />
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Cover Image (Paste Image URL / Google Image Link or Upload File)
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={coverImage}
+                  onChange={(e) => {
+                    let val = e.target.value.trim();
+                    try {
+                      if (val.includes('google.com/imgres') || val.includes('google.com/url')) {
+                        const parsed = new URL(val);
+                        const extracted = parsed.searchParams.get('imgurl') || parsed.searchParams.get('url');
+                        if (extracted) val = extracted;
+                      }
+                    } catch {}
+                    setCoverImage(val);
+                  }}
+                  placeholder="Paste any image URL (https://... or Google 'Copy image address') or upload ->"
+                  className="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
+                />
+                <label className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-bold cursor-pointer hover:brightness-95 shrink-0">
+                  <ImageIcon className="w-4 h-4" />
+                  Upload Image
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const reader = new FileReader();
+                      reader.onload = () => setCoverImage(String(reader.result || ''));
+                      reader.readAsDataURL(f);
+                    }}
+                  />
+                </label>
+              </div>
+              {coverImage && (
+                <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 h-36">
+                  <img
+                    src={coverImage}
+                    alt="Cover preview"
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).style.opacity = '0.25';
+                    }}
+                  />
+                  <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-slate-950/75 text-white text-[10px] font-semibold">
+                    Live Cover Preview
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         )}

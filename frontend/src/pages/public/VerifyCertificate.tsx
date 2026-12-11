@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { api } from '../../services/api.js';
+import { api, resolveAssetUrl } from '../../services/api.js';
 import { ShieldCheck, CheckCircle2, XCircle, Download, Calendar, MapPin, Award } from 'lucide-react';
 
 export const VerifyCertificate: React.FC = () => {
@@ -76,11 +76,31 @@ export const VerifyCertificate: React.FC = () => {
             </div>
 
             <div className="flex justify-between items-center">
-              <span className="text-slate-500">Event Title</span>
+              <span className="text-slate-500">
+                {certData.eventType === 'hackathon' ? 'Hackathon Title' : 'Event Title'}
+              </span>
               <span className="font-semibold text-slate-900 dark:text-slate-100 text-right max-w-xs">
                 {certData.eventTitle}
               </span>
             </div>
+
+            {certData.themeName && (
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500">Certificate Theme & Font</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300 text-xs">
+                  {certData.themeName} ({certData.fontFamily || 'Helvetica'})
+                </span>
+              </div>
+            )}
+
+            {Array.isArray(certData.sponsors) && certData.sponsors.length > 0 && (
+              <div className="flex justify-between items-center gap-2">
+                <span className="text-slate-500">Co-Branded Sponsors</span>
+                <span className="font-semibold text-indigo-600 dark:text-indigo-400 text-xs text-right">
+                  {certData.sponsors.map((s: any) => s.name).join(', ')}
+                </span>
+              </div>
+            )}
 
             <div className="flex justify-between items-center">
               <span className="text-slate-500">Event Date</span>
@@ -106,7 +126,7 @@ export const VerifyCertificate: React.FC = () => {
 
           <div className="flex flex-col sm:flex-row gap-3">
             <a
-              href={certData.pdfPath}
+              href={resolveAssetUrl(certData.pdfPath)}
               target="_blank"
               rel="noreferrer"
               className="flex-1 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs text-center inline-flex items-center justify-center gap-2 shadow-md transition-all"

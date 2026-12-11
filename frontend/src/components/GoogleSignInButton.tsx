@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../services/api.js';
+import { api, getUserHomePath } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.js';
 import { signInWithFirebaseGoogle, isFirebaseConfigured } from '../services/firebase.js';
 import { X, Sparkles, Check, ArrowRight, UserCheck, Briefcase } from 'lucide-react';
@@ -145,13 +145,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
         login(res.token, res.user);
         setShowChooserModal(false);
         if (onSuccess) onSuccess();
-        if (res.user.role === 'organizer') {
-          navigate('/organizer/dashboard');
-        } else if (res.user.role === 'admin') {
-          navigate('/admin/dashboard');
-        } else {
-          navigate('/participant/dashboard');
-        }
+        navigate(getUserHomePath(res.user));
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'Google sign-in failed. Please try again.');

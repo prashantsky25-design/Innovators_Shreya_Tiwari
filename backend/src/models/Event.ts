@@ -8,10 +8,28 @@ export interface IRegistrationCustomField {
   options?: string[];
 }
 
+export interface ISponsor {
+  name: string;
+  logoUrl?: string;
+  tier?: 'Title' | 'Gold' | 'Silver' | 'Partner';
+}
+
+export interface IHackathonDetails {
+  teamSizeMin: number;
+  teamSizeMax: number;
+  prizePool: string;
+  tracks: string[];
+  submissionDeadline?: Date;
+  judgingCriteria: string[];
+  resultsPublished?: boolean;
+  resultsPublishedAt?: Date;
+}
+
 export interface IEvent extends Document {
   title: string;
   slug: string;
   description: string;
+  eventType: 'event' | 'hackathon';
   organizerId: mongoose.Types.ObjectId;
   organizationId?: mongoose.Types.ObjectId;
   domain: string;
@@ -38,6 +56,8 @@ export interface IEvent extends Document {
   certificateEnabled: boolean;
   certificateTemplateId?: mongoose.Types.ObjectId;
   galleryEnabled: boolean;
+  sponsors: ISponsor[];
+  hackathonDetails?: IHackathonDetails;
   customFields: IRegistrationCustomField[];
   status: 'draft' | 'published' | 'completed' | 'cancelled';
   isFeatured: boolean;
@@ -50,6 +70,12 @@ const EventSchema = new Schema<IEvent>(
     title: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     description: { type: String, required: true },
+    eventType: {
+      type: String,
+      enum: ['event', 'hackathon'],
+      default: 'event',
+      index: true,
+    },
     organizerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     organizationId: { type: Schema.Types.ObjectId, ref: 'Organization' },
     domain: { type: String, required: true, trim: true },
@@ -84,6 +110,23 @@ const EventSchema = new Schema<IEvent>(
     certificateEnabled: { type: Boolean, default: true },
     certificateTemplateId: { type: Schema.Types.ObjectId, ref: 'CertificateTemplate' },
     galleryEnabled: { type: Boolean, default: true },
+    sponsors: [
+      {
+        name: { type: String, required: true, trim: true },
+        logoUrl: { type: String, default: '' },
+        tier: { type: String, enum: ['Title', 'Gold', 'Silver', 'Partner'], default: 'Partner' },
+      },
+    ],
+    hackathonDetails: {
+      teamSizeMin: { type: Number, default: 1, min: 1 },
+      teamSizeMax: { type: Number, default: 4, min: 1 },
+      prizePool: { type: String, default: '' },
+      tracks: [{ type: String, trim: true }],
+      submissionDeadline: { type: Date },
+      judgingCriteria: [{ type: String, trim: true }],
+      resultsPublished: { type: Boolean, default: false },
+      resultsPublishedAt: { type: Date },
+    },
     customFields: [
       {
         fieldName: { type: String, required: true },

@@ -1,6 +1,27 @@
 const envApiUrl = (import.meta as any).env?.VITE_API_URL?.replace(/\/+$/, '');
 const API_BASE = envApiUrl ? `${envApiUrl}/api` : '/api';
 
+export const resolveAssetUrl = (assetPath?: string): string => {
+  if (!assetPath) return '';
+  if (assetPath.startsWith('http://') || assetPath.startsWith('https://') || assetPath.startsWith('data:')) {
+    return assetPath;
+  }
+  return envApiUrl ? `${envApiUrl}${assetPath.startsWith('/') ? '' : '/'}${assetPath}` : assetPath;
+};
+
+export const getUserSlug = (user?: { name?: string; email?: string } | null): string => {
+  const raw = user?.name || user?.email?.split('@')[0] || 'user';
+  const firstWord = raw.trim().split(/\s+/)[0] || 'user';
+  return firstWord.toLowerCase().replace(/[^a-z0-9-]/g, '') || 'user';
+};
+
+export const getUserHomePath = (user?: { role?: string; name?: string; email?: string } | null): string => {
+  const slug = getUserSlug(user);
+  if (user?.role === 'admin') return `/admin/${slug}`;
+  if (user?.role === 'organizer') return `/organizer/${slug}`;
+  return `/participants/${slug}`;
+};
+
 export const getAuthToken = (): string | null => {
   return localStorage.getItem('eventsphere_token');
 };
@@ -64,6 +85,7 @@ export const api = {
   createEvent: (body: any) => apiFetch('/events', { method: 'POST', body: JSON.stringify(body) }),
   updateEvent: (id: string, body: any) => apiFetch(`/events/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   getOrganizerEvents: () => apiFetch('/events/organizer/my-events'),
+  importCatalog: () => apiFetch('/events/import-catalog', { method: 'POST' }),
   getDomains: () => apiFetch('/events/domains'),
 
   // Registrations & Tickets
@@ -108,4 +130,36 @@ export const api = {
   createDomain: (body: any) => apiFetch('/admin/domains', { method: 'POST', body: JSON.stringify(body) }),
   getAuditLogs: () => apiFetch('/admin/audit-logs'),
   getEmailLogs: () => apiFetch('/admin/email-logs'),
+
+  // AI Agents & Human-in-the-Loop (HITL)
+  getAgentDecisions: (params?: { status?: string; eventId?: string }) => {
+    const query = new URLSearchParams(params as any || {}).toString();
+    return apiFetch(`/agents/decisions${query ? `?${query}` : ''}`);
+  },
+  proposeCertificateDesign: (body: { eventId: string; sponsors?: any[]; customPrompt?: string }) =>
+    apiFetch('/agents/certificate-design', { method: 'POST', body: JSON.stringify(body) }),
+  proposeEventReadiness: (body: { eventId: string }) =>
+    apiFetch('/agents/event-readiness', { method: 'POST', body: JSON.stringify(body) }),
+  proposeBatchCertificates: (body: { eventId: string }) =>
+    apiFetch('/agents/batch-certificates', { method: 'POST', body: JSON.stringify(body) }),
+  resolveAgentDecision: (
+    id: string,
+    body: { action: 'approve' | 'modify_approve' | 'reject'; humanEdits?: any; humanFeedback?: string }
+  ) => apiFetch(`/agents/decisions/${id}/resolve`, { method: 'POST', body: JSON.stringify(body) }),
+  previewCertificatePdf: (body: any) =>
+    apiFetch('/agents/preview-certificate', { method: 'POST', body: JSON.stringify(body) }),
+
+  // Hackathon Submissions & Codeforces-Style AI Judge
+  uploadSubmissionPpt: (formData: FormData) =>
+    apiFetch('/submissions/upload-ppt', { method: 'POST', body: formData }),
+  submitHackathonProject: (body: any) =>
+    apiFetch('/submissions', { method: 'POST', body: JSON.stringify(body) }),
+  getMySubmissionForEvent: (eventId: string) => apiFetch(`/submissions/my/${eventId}`),
+  getMySubmissions: () => apiFetch('/submissions/my'),
+  getEventSubmissions: (eventId: string) => apiFetch(`/submissions/event/${eventId}`),
+  rejudgeSubmission: (id: string) => apiFetch(`/submissions/${id}/rejudge`, { method: 'POST' }),
+  humanReviewSubmission: (id: string, body: { status: 'approved' | 'rejected'; note?: string }) =>
+    apiFetch(`/submissions/${id}/human-review`, { method: 'POST', body: JSON.stringify(body) }),
+  publishHackathonResults: (eventId: string) =>
+    apiFetch(`/submissions/event/${eventId}/publish-results`, { method: 'POST' }),
 };

@@ -14,11 +14,27 @@ export interface User {
   authProvider?: 'local' | 'google';
 }
 
+export interface SponsorItem {
+  name: string;
+  logoUrl?: string;
+  tier?: 'Title' | 'Gold' | 'Silver' | 'Partner' | string;
+}
+
+export interface HackathonDetails {
+  teamSizeMin: number;
+  teamSizeMax: number;
+  prizePool: string;
+  tracks: string[];
+  submissionDeadline?: string;
+  judgingCriteria: string[];
+}
+
 export interface EventItem {
   _id: string;
   title: string;
   slug: string;
   description: string;
+  eventType?: 'event' | 'hackathon';
   organizerId: {
     _id: string;
     name: string;
@@ -52,6 +68,8 @@ export interface EventItem {
   externalSourceUrl?: string;
   certificateEnabled: boolean;
   galleryEnabled: boolean;
+  sponsors?: SponsorItem[];
+  hackathonDetails?: HackathonDetails;
   customFields?: Array<{
     fieldName: string;
     fieldLabel: string;
@@ -162,4 +180,80 @@ export interface DomainItem {
   description: string;
   icon: string;
   color: string;
+}
+
+export interface AgentDecisionItem {
+  _id: string;
+  agentName: 'CertificateDesignAgent' | 'EventReadinessAgent' | 'BatchIssuanceAgent';
+  decisionType: 'certificate_design' | 'event_launch_review' | 'batch_certificate_issuance';
+  eventId: {
+    _id: string;
+    title: string;
+    slug: string;
+    eventType?: 'event' | 'hackathon';
+    domain?: string;
+    sponsors?: SponsorItem[];
+  };
+  status: 'pending_approval' | 'approved' | 'modified_and_approved' | 'rejected';
+  title: string;
+  summary: string;
+  reasoning: string[];
+  confidenceScore: number;
+  usedLlm: boolean;
+  proposedPayload: Record<string, any>;
+  humanEdits?: Record<string, any>;
+  humanFeedback?: string;
+  decidedAt?: string;
+  appliedResourceId?: string;
+  createdAt: string;
+}
+
+export type JudgeVerdict =
+  | 'PENDING'
+  | 'RUNNING'
+  | 'ACCEPTED'
+  | 'WRONG_ANSWER'
+  | 'COMPILATION_ERROR'
+  | 'PRESENTATION_ERROR'
+  | 'TIME_LIMIT_EXCEEDED'
+  | 'DISQUALIFIED';
+
+export interface RuleCheckResultItem {
+  ruleCode: string;
+  ruleName: string;
+  passed: boolean;
+  verdict: 'PASS' | 'FAIL' | 'WARN';
+  points: number;
+  maxPoints: number;
+  details: string;
+}
+
+export interface HackathonSubmissionItem {
+  _id: string;
+  eventId: string | EventItem;
+  userId: any;
+  teamName: string;
+  track: string;
+  projectTitle: string;
+  description: string;
+  techStack: string[];
+  githubUrl: string;
+  prototypeUrl: string;
+  pptUrl: string;
+  pptFileName?: string;
+  verdict: JudgeVerdict;
+  score: number;
+  ruleChecks: RuleCheckResultItem[];
+  judgeSummary: string;
+  agentBriefSummary?: string;
+  readmeExcerpt?: string;
+  resultsPublished?: boolean;
+  usedLlm: boolean;
+  judgedAt: string;
+  humanOverride?: {
+    status: 'approved' | 'rejected';
+    note?: string;
+    reviewedAt?: string;
+  };
+  updatedAt: string;
 }

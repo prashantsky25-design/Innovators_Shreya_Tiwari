@@ -3,6 +3,8 @@ import { Event } from '../models/Event.js';
 import { Domain } from '../models/Domain.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { AuditLog } from '../models/AuditLog.js';
+import { CertificateTemplate } from '../models/CertificateTemplate.js';
+import { importCuratedCatalog } from '../services/catalogImporterService.js';
 
 // Helper to slugify title
 const slugify = (text: string) => {
@@ -20,6 +22,7 @@ export const getEvents = async (req: Request, res: Response): Promise<void> => {
   try {
     const {
       domain,
+      eventType, // 'event' | 'hackathon' | 'all'
       search,
       priceType, // 'free' | 'paid' | 'all'
       dateFilter, // 'today' | 'this_week' | 'upcoming' | 'all'
@@ -28,12 +31,17 @@ export const getEvents = async (req: Request, res: Response): Promise<void> => {
       radiusKm,
       status = 'published',
       featured,
+      sort,
     } = req.query;
 
     const filter: any = {};
 
     if (status !== 'all') {
       filter.status = status;
+    }
+
+    if (eventType === 'event' || eventType === 'hackathon') {
+      filter.eventType = eventType;
     }
 
     if (domain && domain !== 'All') {
@@ -94,9 +102,11 @@ export const getEvents = async (req: Request, res: Response): Promise<void> => {
       }
     }
 
+    const sortOrder: any = sort === 'newest' ? { createdAt: -1 } : { startDate: 1 };
+
     const events = await Event.find(filter)
       .populate('organizerId', 'name email avatarUrl organization')
-      .sort({ startDate: 1 })
+      .sort(sortOrder)
       .limit(100);
 
     // Compute remaining seats dynamically
@@ -164,6 +174,7 @@ export const createEvent = async (req: AuthRequest, res: Response): Promise<void
     const {
       title,
       description,
+      eventType,
       domain,
       tags,
       coverImage,
@@ -184,6 +195,8 @@ export const createEvent = async (req: AuthRequest, res: Response): Promise<void
       certificateEnabled,
       certificateTemplateId,
       galleryEnabled,
+      sponsors,
+      hackathonDetails,
       customFields,
       status,
     } = req.body;
@@ -201,10 +214,13 @@ export const createEvent = async (req: AuthRequest, res: Response): Promise<void
 
     const slug = slugify(title);
 
+    const resolvedType = eventType === 'hackathon' || domain === 'Hackathons' ? 'hackathon' : 'event';
+
     const event = await Event.create({
       title,
       slug,
       description,
+      eventType: resolvedType,
       organizerId: req.user._id,
       domain,
       tags: Array.isArray(tags) ? tags : typeof tags === 'string' ? tags.split(',').map((t) => t.trim()) : [],
@@ -230,6 +246,8 @@ export const createEvent = async (req: AuthRequest, res: Response): Promise<void
       certificateEnabled: certificateEnabled !== false,
       certificateTemplateId: certificateTemplateId || undefined,
       galleryEnabled: galleryEnabled !== false,
+      sponsors: Array.isArray(sponsors) ? sponsors : [],
+      hackathonDetails: resolvedType === 'hackathon' ? hackathonDetails : undefined,
       customFields: Array.isArray(customFields) ? customFields : [],
       status: status || 'published',
     });
@@ -305,6 +323,24 @@ export const getDomains = async (req: Request, res: Response): Promise<void> => 
   try {
     const domains = await Domain.find({ isActive: true }).sort({ name: 1 });
     res.json({ success: true, domains });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const importHackathonsAndMeetups = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, message: 'Not authenticated' });
+      return;
+    }
+    const defaultTpl = await CertificateTemplate.findOne({ organizerId: req.user._id, isDefault: true });
+    const result = await importCuratedCatalog(req.user._id, defaultTpl?._id);
+    res.json({
+      success: true,
+      message: `Imported ${result.importedCount} new hackathon(s) & meetup(s) (${result.skippedCount} already present).`,
+      ...result,
+    });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
   }

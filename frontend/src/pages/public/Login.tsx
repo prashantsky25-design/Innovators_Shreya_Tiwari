@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../../services/api.js';
+import { api, getUserHomePath } from '../../services/api.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { LogIn, Key, Mail, ShieldAlert, Sparkles, HelpCircle, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton.js';
@@ -30,12 +30,11 @@ export const Login: React.FC = () => {
       const res = await api.login({ email, password });
       if (res.success) {
         login(res.token, res.user);
-        if (res.user.role === 'organizer') {
-          navigate('/organizer/dashboard');
-        } else if (res.user.role === 'admin') {
-          navigate('/admin/dashboard');
+        const redirectTo = new URLSearchParams(window.location.search).get('redirect');
+        if (redirectTo) {
+          navigate(redirectTo);
         } else {
-          navigate('/participant/dashboard');
+          navigate(getUserHomePath(res.user));
         }
       }
     } catch (err: any) {
@@ -109,27 +108,20 @@ export const Login: React.FC = () => {
           </span>
           <span className="text-[10px] font-normal text-indigo-600 dark:text-indigo-400">Auto-fill</span>
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => fillDemoCredentials('participant')}
             className="px-2 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-indigo-500 transition-colors shadow-2xs"
           >
-            Participant
+            Student / Participant
           </button>
           <button
             type="button"
             onClick={() => fillDemoCredentials('organizer')}
             className="px-2 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-indigo-500 transition-colors shadow-2xs"
           >
-            Organizer
-          </button>
-          <button
-            type="button"
-            onClick={() => fillDemoCredentials('admin')}
-            className="px-2 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-indigo-500 transition-colors shadow-2xs"
-          >
-            Admin
+            Host / Organizer
           </button>
         </div>
       </div>

@@ -33,6 +33,8 @@ import { ManageRegistrationsPage } from './pages/organizer/ManageRegistrationsPa
 import { QRScannerPage } from './pages/organizer/QRScannerPage.js';
 import { CertificateEditorPage } from './pages/organizer/CertificateEditorPage.js';
 import { GalleryManagerPage } from './pages/organizer/GalleryManagerPage.js';
+import { AgentStudioPage } from './pages/organizer/AgentStudioPage.js';
+import { HackathonSubmissionsPage } from './pages/organizer/HackathonSubmissionsPage.js';
 
 // Admin Page
 import { AdminDashboard } from './pages/admin/AdminDashboard.js';
@@ -68,14 +70,16 @@ export const App: React.FC = () => {
     <ThemeProvider>
       <AuthProvider>
         <Router>
-          <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
+          <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 dark:bg-[#07152B] dark:text-slate-100 transition-colors">
             <Navbar />
             <main className="flex-1 pb-24 md:pb-0">
               <Routes>
                 {/* Public Routes */}
                 <Route path="/" element={<LandingPage />} />
-                <Route path="/events" element={<ExploreEvents />} />
+                <Route path="/events" element={<ExploreEvents defaultType="event" />} />
+                <Route path="/hackathons" element={<ExploreEvents defaultType="hackathon" />} />
                 <Route path="/events/:identifier" element={<EventDetail />} />
+                <Route path="/hackathons/:identifier" element={<EventDetail />} />
                 <Route path="/events/:slug/gallery" element={<EventGalleryPage />} />
                 <Route path="/leaderboard" element={<LeaderboardPage />} />
                 <Route path="/certificates/verify/:certificateId" element={<VerifyCertificate />} />
@@ -83,7 +87,63 @@ export const App: React.FC = () => {
                 <Route path="/signup" element={<Signup />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-                {/* Participant Protected Routes */}
+                {/* Participant Protected Routes (Dynamic /participants/:username + legacy /participant/*) */}
+                <Route
+                  path="/participants/:username"
+                  element={
+                    <ProtectedRoute>
+                      <ParticipantDashboard />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/participants/:username/tickets"
+                  element={
+                    <ProtectedRoute>
+                      <MyTicketsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/participants/:username/history"
+                  element={
+                    <ProtectedRoute>
+                      <AttendanceHistoryPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/participants/:username/certificates"
+                  element={
+                    <ProtectedRoute>
+                      <CertificatesPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/participants/:username/rewards"
+                  element={
+                    <ProtectedRoute>
+                      <RewardsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/participants/:username/notifications"
+                  element={
+                    <ProtectedRoute>
+                      <NotificationsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/participants/:username/profile"
+                  element={
+                    <ProtectedRoute>
+                      <ProfileSettingsPage />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/participant/dashboard"
                   element={
@@ -143,6 +203,14 @@ export const App: React.FC = () => {
 
                 {/* Organizer Protected Routes */}
                 <Route
+                  path="/organizer/:username"
+                  element={
+                    <ProtectedRoute allowedRoles={['organizer', 'admin']}>
+                      <OrganizerDashboard />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
                   path="/organizer/dashboard"
                   element={
                     <ProtectedRoute allowedRoles={['organizer', 'admin']}>
@@ -175,6 +243,14 @@ export const App: React.FC = () => {
                   }
                 />
                 <Route
+                  path="/organizer/events/:eventId/submissions"
+                  element={
+                    <ProtectedRoute allowedRoles={['organizer', 'admin']}>
+                      <HackathonSubmissionsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
                   path="/organizer/scanner"
                   element={
                     <ProtectedRoute allowedRoles={['organizer', 'admin']}>
@@ -191,6 +267,14 @@ export const App: React.FC = () => {
                   }
                 />
                 <Route
+                  path="/organizer/ai-studio"
+                  element={
+                    <ProtectedRoute allowedRoles={['organizer', 'admin']}>
+                      <AgentStudioPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
                   path="/organizer/events/:eventId/gallery"
                   element={
                     <ProtectedRoute allowedRoles={['organizer', 'admin']}>
@@ -199,7 +283,15 @@ export const App: React.FC = () => {
                   }
                 />
 
-                {/* Admin Protected Route */}
+                {/* Admin Protected Routes (Dynamic /admin/:username + /admin/dashboard) */}
+                <Route
+                  path="/admin/:username"
+                  element={
+                    <ProtectedRoute allowedRoles={['admin']}>
+                      <AdminDashboard />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/admin/dashboard"
                   element={

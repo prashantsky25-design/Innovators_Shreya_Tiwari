@@ -19,22 +19,49 @@ import {
 export const OrganizerDashboard: React.FC = () => {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [portfolioTab, setPortfolioTab] = useState<'all' | 'event' | 'hackathon'>('all');
+  const [pendingHitlCount, setPendingHitlCount] = useState(0);
+  const [importing, setImporting] = useState(false);
+  const [importMsg, setImportMsg] = useState('');
+
+  const fetchOrganizerEvents = async () => {
+    try {
+      const [evRes, decRes] = await Promise.all([
+        api.getOrganizerEvents(),
+        api.getAgentDecisions({ status: 'pending_approval' }).catch(() => ({ success: false, decisions: [] })),
+      ]);
+      if (evRes.success) {
+        setEvents(evRes.events || []);
+      }
+      if (decRes.success && Array.isArray(decRes.decisions)) {
+        setPendingHitlCount(decRes.decisions.length);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchOrganizerEvents = async () => {
-      try {
-        const res = await api.getOrganizerEvents();
-        if (res.success) {
-          setEvents(res.events || []);
-        }
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchOrganizerEvents();
   }, []);
+
+  const handleImportCatalog = async () => {
+    setImporting(true);
+    setImportMsg('');
+    try {
+      const res = await api.importCatalog();
+      if (res.success) {
+        setImportMsg(res.message);
+        await fetchOrganizerEvents();
+      }
+    } catch (e: any) {
+      setImportMsg(e.message || 'Import failed');
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const totalRegistered = events.reduce((acc, ev) => acc + (ev.registeredCount || 0), 0);
   const totalVerified = events.reduce((acc, ev) => acc + (ev.verifiedAttendanceCount || 0), 0);
@@ -54,7 +81,16 @@ export const OrganizerDashboard: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleImportCatalog}
+            disabled={importing}
+            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-700/80 hover:bg-indigo-700 border border-indigo-400/30 text-white text-xs font-bold shadow-md transition-all disabled:opacity-60"
+          >
+            <TrendingUp className="w-4 h-4" />
+            {importing ? 'Importing...' : 'Sync Hackathons & Meetups'}
+          </button>
           <Link
             to="/organizer/scanner"
             className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md transition-all"
@@ -71,6 +107,29 @@ export const OrganizerDashboard: React.FC = () => {
           </Link>
         </div>
       </div>
+
+      {importMsg && (
+        <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+          {importMsg}
+        </div>
+      )}
+
+      {pendingHitlCount > 0 && (
+        <Link
+          to="/organizer/ai-studio"
+          className="flex items-center justify-between p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:shadow-md transition-all"
+        >
+          <div className="flex items-center gap-3 text-xs sm:text-sm font-bold">
+            <ShieldCheck className="w-5 h-5 text-amber-600 shrink-0" />
+            <span>
+              You have {pendingHitlCount} AI Agent proposal(s) waiting for your explicit Human-in-the-Loop approval.
+            </span>
+          </div>
+          <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-700 dark:text-amber-300 shrink-0">
+            Review Now <ChevronRight className="w-4 h-4" />
+          </span>
+        </Link>
+      )}
 
       {/* KPI Stats Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -99,17 +158,44 @@ export const OrganizerDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Events List */}
+      {/* Events & Hackathons List */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">My Hosted Events</h2>
-          <Link
-            to="/organizer/certificates"
-            className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
-          >
-            <Award className="w-3.5 h-3.5" />
-            Certificate Templates
-          </Link>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">My Hosted Portfolio</h2>
+            <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
+              {(['all', 'event', 'hackathon'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setPortfolioTab(tab)}
+                  className={`px-3 py-1 rounded-lg font-bold transition-all ${
+                    portfolioTab === tab
+                      ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  {tab === 'all' ? 'All' : tab === 'event' ? 'Events' : 'Hackathons'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center gap-4">
+            <Link
+              to="/organizer/ai-studio"
+              className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              AI Agents & HITL
+            </Link>
+            <Link
+              to="/organizer/certificates"
+              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
+            >
+              <Award className="w-3.5 h-3.5" />
+              Certificate Studio
+            </Link>
+          </div>
         </div>
 
         {loading ? (
@@ -134,7 +220,13 @@ export const OrganizerDashboard: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-4">
-            {events.map((ev) => (
+            {events
+              .filter((ev) => {
+                if (portfolioTab === 'all') return true;
+                const isHack = ev.eventType === 'hackathon' || ev.domain === 'Hackathons';
+                return portfolioTab === 'hackathon' ? isHack : !isHack;
+              })
+              .map((ev) => (
               <div
                 key={ev._id}
                 className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-5"
@@ -185,6 +277,15 @@ export const OrganizerDashboard: React.FC = () => {
                   >
                     Attendees ({ev.registeredCount})
                   </Link>
+
+                  {(ev.eventType === 'hackathon' || ev.domain === 'Hackathons') && (
+                    <Link
+                      to={`/organizer/events/${ev._id}/submissions`}
+                      className="flex-1 sm:flex-initial text-center px-3 py-2 rounded-xl bg-[#F2BC79]/25 hover:bg-[#F2BC79]/40 text-xs font-bold text-[#11468C] dark:text-[#F2BC79] border border-[#F2BC79]/50 transition-colors"
+                    >
+                      AI Judge Standings
+                    </Link>
+                  )}
 
                   <Link
                     to={`/organizer/events/${ev._id}/gallery`}

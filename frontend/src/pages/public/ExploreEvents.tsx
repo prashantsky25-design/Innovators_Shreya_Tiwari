@@ -13,19 +13,30 @@ import {
   Map as MapIcon,
   Navigation,
   Compass,
+  Trophy,
+  Users,
 } from 'lucide-react';
 
-export const ExploreEvents: React.FC = () => {
+interface ExploreEventsProps {
+  defaultType?: 'all' | 'event' | 'hackathon';
+}
+
+export const ExploreEvents: React.FC<ExploreEventsProps> = ({ defaultType = 'all' }) => {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [domains, setDomains] = useState<DomainItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Filter States
+  const [eventTypeFilter, setEventTypeFilter] = useState<'all' | 'event' | 'hackathon'>(defaultType);
   const [search, setSearch] = useState('');
   const [selectedDomain, setSelectedDomain] = useState('All');
-  const [dateFilter, setDateFilter] = useState('upcoming');
+  const [dateFilter, setDateFilter] = useState('all');
   const [priceType, setPriceType] = useState('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list' | 'map'>('grid');
+
+  useEffect(() => {
+    setEventTypeFilter(defaultType);
+  }, [defaultType]);
 
   // Geolocation States
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
@@ -49,7 +60,12 @@ export const ExploreEvents: React.FC = () => {
         search,
         priceType,
         dateFilter,
+        sort: 'newest',
       };
+
+      if (eventTypeFilter !== 'all') {
+        params.eventType = eventTypeFilter;
+      }
 
       if (userLocation) {
         params.lat = userLocation[0];
@@ -74,7 +90,7 @@ export const ExploreEvents: React.FC = () => {
 
   useEffect(() => {
     fetchEvents();
-  }, [selectedDomain, dateFilter, priceType, userLocation, radiusKm]);
+  }, [eventTypeFilter, selectedDomain, dateFilter, priceType, userLocation, radiusKm]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,13 +119,59 @@ export const ExploreEvents: React.FC = () => {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       {/* Header & Search Bar */}
       <div className="space-y-4">
-        <div>
-          <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Explore Hyperlocal Events
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Find workshops, conferences, and meetups in your neighborhood.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+              {eventTypeFilter === 'hackathon'
+                ? 'Explore Hyperlocal Hackathons'
+                : eventTypeFilter === 'event'
+                ? 'Explore Community Events'
+                : 'Explore Events & Hackathons'}
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              {eventTypeFilter === 'hackathon'
+                ? 'Compete in 24–48 hour build sprints, team up, win prize pools, and earn sponsor-branded QR certificates.'
+                : 'Find workshops, tech summits, conferences, and hackathons in your neighborhood.'}
+            </p>
+          </div>
+
+          {/* Hackathons vs Events Division Tabs */}
+          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 self-start">
+            <button
+              type="button"
+              onClick={() => setEventTypeFilter('all')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                eventTypeFilter === 'all'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+              }`}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              onClick={() => setEventTypeFilter('event')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                eventTypeFilter === 'event'
+                  ? 'bg-[#11468C] text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-[#11468C]'
+              }`}
+            >
+              Events
+            </button>
+            <button
+              type="button"
+              onClick={() => setEventTypeFilter('hackathon')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                eventTypeFilter === 'hackathon'
+                  ? 'bg-[#F2BC79] text-[#11468C] shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-[#11468C]'
+              }`}
+            >
+              <Trophy className="w-3.5 h-3.5" />
+              Hackathons
+            </button>
+          </div>
         </div>
 
         {/* Search input with submit button */}
@@ -126,7 +188,7 @@ export const ExploreEvents: React.FC = () => {
           </div>
           <button
             type="submit"
-            className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md transition-all"
+            className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#11468C] to-[#0F528C] hover:from-[#0F528C] hover:to-[#0798F2] text-white font-bold text-sm shadow-md transition-all"
           >
             Search
           </button>
@@ -141,8 +203,8 @@ export const ExploreEvents: React.FC = () => {
             onClick={() => setSelectedDomain('All')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-all ${
               selectedDomain === 'All'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                ? 'bg-[#11468C] text-white shadow-sm'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-[#F2C4B3]/25 dark:hover:bg-slate-700'
             }`}
           >
             All Domains
@@ -153,8 +215,8 @@ export const ExploreEvents: React.FC = () => {
               onClick={() => setSelectedDomain(dom.name)}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-all ${
                 selectedDomain === dom.name
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  ? 'bg-[#11468C] text-white shadow-sm'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-[#F2C4B3]/25 dark:hover:bg-slate-700'
               }`}
             >
               {dom.name}
@@ -326,7 +388,7 @@ export const ExploreEvents: React.FC = () => {
           {events.map((ev) => (
             <div
               key={ev._id}
-              className="group flex flex-col rounded-2xl overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600 transition-all shadow-sm hover:shadow-md"
+              className="group flex flex-col rounded-3xl overflow-hidden bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-[#0798F2] dark:hover:border-[#0798F2] transition-all duration-300 shadow-sm hover:shadow-xl hover:shadow-[#11468C]/10 hover:-translate-y-1"
             >
               <div className="relative aspect-video overflow-hidden bg-slate-100 dark:bg-slate-800">
                 <img
@@ -334,8 +396,19 @@ export const ExploreEvents: React.FC = () => {
                   alt={ev.title}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
-                <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-slate-950/80 backdrop-blur-md text-white text-[11px] font-bold">
-                  {ev.domain}
+                <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                  <span
+                    className={`px-2.5 py-1 rounded-full backdrop-blur-md text-white text-[10px] font-extrabold uppercase tracking-wide ${
+                      ev.eventType === 'hackathon' || ev.domain === 'Hackathons'
+                        ? 'bg-amber-500/95'
+                        : 'bg-indigo-600/90'
+                    }`}
+                  >
+                    {ev.eventType === 'hackathon' || ev.domain === 'Hackathons' ? '🏆 Hackathon' : '📅 Event'}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-slate-950/80 backdrop-blur-md text-white text-[10px] font-bold">
+                    {ev.domain}
+                  </span>
                 </div>
                 <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-emerald-600/90 backdrop-blur-md text-white text-[11px] font-bold">
                   {ev.price === 0 ? 'FREE' : `₹${ev.price}`}
@@ -359,6 +432,21 @@ export const ExploreEvents: React.FC = () => {
                   <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
                     {ev.description}
                   </p>
+
+                  {(ev.eventType === 'hackathon' || ev.hackathonDetails?.prizePool) && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {ev.hackathonDetails?.prizePool && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
+                          <Trophy className="w-3 h-3" /> {ev.hackathonDetails.prizePool}
+                        </span>
+                      )}
+                      {ev.hackathonDetails?.teamSizeMax && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">
+                          <Users className="w-3 h-3" /> {ev.hackathonDetails.teamSizeMin || 1}–{ev.hackathonDetails.teamSizeMax} members
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">

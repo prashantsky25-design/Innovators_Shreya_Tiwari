@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api } from '../../services/api.js';
+import { api, resolveAssetUrl } from '../../services/api.js';
 import { CertificateItem } from '../../types/index.js';
 import { Award, Download, ExternalLink, Calendar, CheckCircle2 } from 'lucide-react';
 
@@ -76,7 +76,7 @@ export const CertificatesPage: React.FC = () => {
               {/* Actions */}
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center gap-3">
                 <a
-                  href={cert.pdfPath}
+                  href={resolveAssetUrl(cert.pdfPath)}
                   target="_blank"
                   rel="noreferrer"
                   download

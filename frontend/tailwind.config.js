@@ -8,31 +8,107 @@ export default {
   theme: {
     extend: {
       colors: {
+        palette: {
+          navy: '#11468C',
+          cobalt: '#0F528C',
+          sky: '#0798F2',
+          amber: '#F2BC79',
+          peach: '#F2C4B3',
+          cream: '#FDF7F4',
+          midnight: '#07152B',
+        },
+        // Remap indigo across the entire app to Deep Royal Navy / Cobalt / Electric Sky
+        indigo: {
+          50: '#eef7ff',
+          100: '#d8edff',
+          200: '#b8dfff',
+          300: '#82c8ff',
+          400: '#3eb0ff',
+          500: '#0798F2',
+          600: '#0F528C',
+          700: '#11468C',
+          800: '#0d376f',
+          900: '#0a2954',
+          950: '#07152B',
+        },
+        // Remap purple to Cobalt / Electric Sky harmony
+        purple: {
+          50: '#f0f8ff',
+          100: '#dceeff',
+          200: '#b9ddff',
+          300: '#7fc2ff',
+          400: '#38a3ff',
+          500: '#0798F2',
+          600: '#0F528C',
+          700: '#11468C',
+          800: '#0c356b',
+          900: '#08264d',
+          950: '#07152B',
+        },
+        // Remap sky to Electric Sky Blue
+        sky: {
+          50: '#eef8ff',
+          100: '#d9efff',
+          200: '#bce3ff',
+          300: '#8ed2ff',
+          400: '#4eb7ff',
+          500: '#0798F2',
+          600: '#0F528C',
+          700: '#11468C',
+          800: '#0d376f',
+          900: '#0a2954',
+          950: '#07152B',
+        },
+        // Remap amber to Warm Golden Amber & Soft Peach
+        amber: {
+          50: '#FDF7F4',
+          100: '#FCECE3',
+          200: '#F2C4B3',
+          300: '#F2C4B3',
+          400: '#F2BC79',
+          500: '#E5A353',
+          600: '#C88535',
+          700: '#11468C',
+          800: '#0F528C',
+          900: '#0a2954',
+          950: '#0d2242',
+        },
+        // Harmonize slate dark surfaces with Deep Navy Midnight
+        slate: {
+          50: '#F9FBFD',
+          100: '#F1F5F9',
+          200: '#E2E8F0',
+          300: '#CBD5E1',
+          400: '#94A3B8',
+          500: '#64748B',
+          600: '#475569',
+          700: '#1E3A5F',
+          800: '#13294B',
+          900: '#0C1E3C',
+          950: '#07152B',
+        },
         brand: {
-          50: '#eef2ff',
-          100: '#e0e7ff',
-          200: '#c7d2fe',
-          300: '#a5b4fc',
-          400: '#818cf8',
-          500: '#6366f1', // Primary Indigo
-          600: '#4f46e5',
-          700: '#4338ca',
-          800: '#3730a3',
-          900: '#312e81',
-          950: '#1e1b4b',
+          50: '#eef7ff',
+          100: '#d9eeff',
+          200: '#bce0ff',
+          300: '#8eccff',
+          400: '#59b0ff',
+          500: '#0798F2',
+          600: '#0F528C',
+          700: '#11468C',
+          800: '#0d366d',
+          900: '#0a2954',
+          950: '#07152B',
         },
         emerald: {
           500: '#10b981',
           600: '#059669',
         },
-        amber: {
-          500: '#f59e0b',
-        }
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-      }
+      },
     },
   },
   plugins: [],
-}
+};

@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { api } from '../../services/api.js';
+import { api, getUserSlug } from '../../services/api.js';
 import { EventItem } from '../../types/index.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { EventMap } from '../../components/EventMap.js';
+import { HackathonSubmissionPanel } from '../../components/HackathonSubmissionPanel.js';
 import {
   Calendar,
   Clock,
@@ -72,8 +73,9 @@ export const EventDetail: React.FC = () => {
       if (res.success) {
         setRegisteredTicket(res.ticket);
         confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
-        // Refresh event to get accurate remaining seats count
-        fetchEvent();
+        // Direct participant to their personalized Gate QR Pass page after registration
+        setShowRegModal(false);
+        navigate(`/participants/${getUserSlug(user)}/tickets?registered=${encodeURIComponent(event.title)}`);
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'Registration failed');
@@ -193,12 +195,99 @@ export const EventDetail: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left Column: Details, Venue, Photo Gallery Link */}
         <div className="lg:col-span-2 space-y-8">
-          {/* About Event */}
+          {/* About Event / Hackathon */}
           <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">About this Event</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                About this {event.eventType === 'hackathon' ? 'Hackathon' : 'Event'}
+              </h2>
+              <span
+                className={`px-3 py-1 rounded-full text-[11px] font-extrabold uppercase ${
+                  event.eventType === 'hackathon'
+                    ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                    : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+                }`}
+              >
+                {event.eventType === 'hackathon' ? '🏆 Hackathon' : '📅 Event'}
+              </span>
+            </div>
             <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-line leading-relaxed">
               {event.description}
             </p>
+
+            {/* Hackathon-Specific Details */}
+            {event.eventType === 'hackathon' && event.hackathonDetails && (
+              <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  {event.hackathonDetails.prizePool && (
+                    <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/70 dark:border-amber-800/40">
+                      <div className="text-[10px] font-bold uppercase text-amber-600">Prize Pool</div>
+                      <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">
+                        {event.hackathonDetails.prizePool}
+                      </div>
+                    </div>
+                  )}
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/70 dark:border-amber-800/40">
+                    <div className="text-[10px] font-bold uppercase text-amber-600">Team Size</div>
+                    <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">
+                      {event.hackathonDetails.teamSizeMin || 1} – {event.hackathonDetails.teamSizeMax || 4} Members
+                    </div>
+                  </div>
+                </div>
+
+                {Array.isArray(event.hackathonDetails.tracks) && event.hackathonDetails.tracks.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-bold text-slate-800 dark:text-slate-200">Hackathon Tracks</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {event.hackathonDetails.tracks.map((track, idx) => (
+                        <span
+                          key={idx}
+                          className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/50 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                        >
+                          {track}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {Array.isArray(event.hackathonDetails.judgingCriteria) && event.hackathonDetails.judgingCriteria.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-xs font-bold text-slate-800 dark:text-slate-200">Judging Criteria</div>
+                    <ul className="list-disc list-inside text-xs text-slate-600 dark:text-slate-400 space-y-0.5">
+                      {event.hackathonDetails.judgingCriteria.map((crit, idx) => (
+                        <li key={idx}>{crit}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Official Sponsors Strip */}
+            {Array.isArray(event.sponsors) && event.sponsors.length > 0 && (
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Official Sponsors & Certificate Co-Brand Partners
+                </div>
+                <div className="flex flex-wrap gap-2.5">
+                  {event.sponsors.map((sp, idx) => (
+                    <div
+                      key={idx}
+                      className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center gap-2 shadow-xs"
+                    >
+                      {sp.logoUrl && (
+                        <img src={sp.logoUrl} alt={sp.name} className="h-5 w-auto object-contain" />
+                      )}
+                      <div>
+                        <div className="text-xs font-bold text-slate-900 dark:text-white">{sp.name}</div>
+                        <div className="text-[10px] text-slate-500">{sp.tier || 'Partner'} Sponsor</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {event.instructions && (
               <div className="p-4 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-900 dark:text-indigo-200 space-y-1">
@@ -245,6 +334,14 @@ export const EventDetail: React.FC = () => {
 
             <EventMap events={[event]} height="320px" />
           </div>
+
+          {/* Hackathon Project Submission */}
+          {(event.eventType === 'hackathon' || event.domain === 'Hackathons') && (
+            <HackathonSubmissionPanel
+              event={event}
+              onRequestRegister={() => setShowRegModal(true)}
+            />
+          )}
 
           {/* Organizer Bio & Links */}
           <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
@@ -316,7 +413,7 @@ export const EventDetail: React.FC = () => {
               </div>
               <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                 <div
-                  className="h-full bg-indigo-600 rounded-full transition-all duration-500"
+                  className="h-full bg-gradient-to-r from-[#11468C] to-[#0798F2] rounded-full transition-all duration-500"
                   style={{ width: `${capacityPct}%` }}
                 />
               </div>
@@ -355,10 +452,18 @@ export const EventDetail: React.FC = () => {
               </button>
             ) : (
               <button
-                onClick={() => setShowRegModal(true)}
-                className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-indigo-600/30 transition-all"
+                onClick={() => {
+                  if (!user) {
+                    navigate(`/login?redirect=${encodeURIComponent(window.location.pathname)}`);
+                    return;
+                  }
+                  setShowRegModal(true);
+                }}
+                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#11468C] to-[#0F528C] hover:from-[#0F528C] hover:to-[#0798F2] active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-[#11468C]/30 transition-all"
               >
-                {user ? 'Register for Event' : 'Sign In to Register'}
+                {user
+                  ? `Register for ${event.eventType === 'hackathon' ? 'Hackathon' : 'Event'}`
+                  : 'Sign In to Register'}
               </button>
             )}
 

@@ -2,10 +2,45 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --elevate-navy: #11468C;
+  --elevate-cobalt: #0F528C;
+  --elevate-sky: #0798F2;
+  --elevate-amber: #F2BC79;
+  --elevate-peach: #F2C4B3;
+  --elevate-cream: #FDF7F4;
+}
+
 @layer base {
-  body {
-    @apply transition-colors duration-200;
+  html {
+    scroll-behavior: smooth;
   }
+  body {
+    @apply transition-colors duration-200 antialiased selection:bg-[#0798F2]/20 selection:text-[#11468C] dark:selection:text-[#F2BC79];
+  }
+}
+
+/* Aesthetic Surfaces & Patterns */
+.bg-elevate-gradient {
+  background: linear-gradient(135deg, #11468C 0%, #0F528C 55%, #0798F2 100%);
+}
+
+.bg-elevate-warm {
+  background: linear-gradient(135deg, rgba(242, 196, 179, 0.25) 0%, rgba(242, 188, 121, 0.18) 100%);
+}
+
+.bg-dot-grid {
+  background-image: radial-gradient(rgba(17, 70, 140, 0.1) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.dark .bg-dot-grid {
+  background-image: radial-gradient(rgba(7, 152, 242, 0.14) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.font-editorial {
+  font-family: 'Playfair Display', Georgia, serif;
 }
 
 /* Custom scrollbars */
@@ -17,7 +52,11 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  @apply bg-slate-300 dark:bg-slate-700 rounded-full;
+  background: rgba(17, 70, 140, 0.25);
+  border-radius: 9999px;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(7, 152, 242, 0.3);
 }
 
 /* Leaflet Map overrides */
@@ -29,7 +68,7 @@
 }
 .leaflet-popup-content-wrapper {
   border-radius: 1rem;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 10px 25px -5px rgba(17, 70, 140, 0.15), 0 8px 10px -6px rgba(15, 82, 140, 0.1);
   padding: 4px;
 }
 .leaflet-popup-tip {

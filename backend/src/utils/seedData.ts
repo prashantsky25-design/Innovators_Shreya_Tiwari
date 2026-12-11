@@ -13,12 +13,37 @@ import { CoinTransaction } from '../models/CoinTransaction.js';
 import { Notification } from '../models/Notification.js';
 import { generateTicketCode, generateTicketToken, generateQRCodeDataUrl } from '../services/ticketService.js';
 import { generateCertificatePdf } from '../services/certificatePdfService.js';
+import { importCuratedCatalog } from '../services/catalogImporterService.js';
 import { config } from '../config/env.js';
 
 export const seedInitialData = async () => {
   try {
     const userCount = await User.countDocuments();
     if (userCount > 0) {
+      // Ensure any legacy Hackathons domain docs have eventType = 'hackathon'
+      await Event.updateMany(
+        { domain: 'Hackathons', eventType: { $ne: 'hackathon' } },
+        {
+          $set: {
+            eventType: 'hackathon',
+            hackathonDetails: {
+              teamSizeMin: 2,
+              teamSizeMax: 4,
+              prizePool: '₹1,50,000 + Cloud Credits',
+              tracks: ['Autonomous AI Agents', 'Civic Tech & Sustainability', 'Open Innovation'],
+              judgingCriteria: ['Innovation (30%)', 'Technical Execution (30%)', 'Real-World Impact (25%)', 'Pitch & Demo (15%)'],
+            },
+          },
+        }
+      );
+      const existingOrganizer = await User.findOne({ role: { $in: ['organizer', 'admin'] } });
+      if (existingOrganizer) {
+        const defaultTpl = await CertificateTemplate.findOne({ organizerId: existingOrganizer._id, isDefault: true });
+        const catRes = await importCuratedCatalog(existingOrganizer._id, defaultTpl?._id);
+        if (catRes.importedCount > 0) {
+          console.log(`📥 Imported ${catRes.importedCount} curated hackathon & meetup events.`);
+        }
+      }
       console.log('🌱 Database already populated. Skipping initial seed.');
       return;
     }
@@ -206,11 +231,24 @@ export const seedInitialData = async () => {
       title: 'Hyperlocal 36-Hour Open Innovation Hackathon',
       slug: 'hyperlocal-36-hour-open-hackathon',
       description: 'Build breakthrough open-source solutions tackling urban sustainability, civic services, and hyperlocal logistics. Mentors from top tech firms, seed grant funding, and community demo day.',
+      eventType: 'hackathon',
       organizerId: organizerUser._id,
       domain: 'Hackathons',
       tags: ['Hackathon', 'OpenSource', 'Bounties', 'Startups'],
       coverImage: 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=1200&q=80',
       eligibility: 'Teams of 2 to 4 members',
+      sponsors: [
+        { name: 'CloudScale AI', tier: 'Title', logoUrl: '' },
+        { name: 'DevPulse Labs', tier: 'Gold', logoUrl: '' },
+      ],
+      hackathonDetails: {
+        teamSizeMin: 2,
+        teamSizeMax: 4,
+        prizePool: '₹1,50,000 + Cloud Credits',
+        tracks: ['Autonomous AI Agents', 'Urban Sustainability', 'FinTech & Trust', 'Open Innovation'],
+        submissionDeadline: new Date(now.getTime() + 9 * 24 * 60 * 60 * 1000 - 2 * 60 * 60 * 1000),
+        judgingCriteria: ['Technical Architecture (30%)', 'Innovation (30%)', 'Community Impact (25%)', 'Live Demo (15%)'],
+      },
       startDate: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000), // In 7 days
       endDate: new Date(now.getTime() + 9 * 24 * 60 * 60 * 1000),
       registrationDeadline: new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000),
@@ -436,6 +474,9 @@ export const seedInitialData = async () => {
         isRead: true,
       },
     ]);
+
+    const catalogRes = await importCuratedCatalog(organizerUser._id, defaultTemplate._id);
+    console.log(`📥 Curated Hackathons & Meetups imported: ${catalogRes.importedCount}`);
 
     console.log('✅ Demo data seeding completed successfully!');
     console.log('----------------------------------------------------');

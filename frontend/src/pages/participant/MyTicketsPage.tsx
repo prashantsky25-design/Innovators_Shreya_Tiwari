@@ -7,6 +7,7 @@ import { QrCode, Calendar, MapPin, Download, Printer, CheckCircle2 } from 'lucid
 export const MyTicketsPage: React.FC = () => {
   const [registrations, setRegistrations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const justRegistered = new URLSearchParams(window.location.search).get('registered');
 
   useEffect(() => {
     const fetchTickets = async () => {
@@ -40,6 +41,15 @@ export const MyTicketsPage: React.FC = () => {
           Present these QR passes at the event check-in gate for verified attendance
         </p>
       </div>
+
+      {justRegistered && (
+        <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-3 text-emerald-800 dark:text-emerald-200 text-xs font-semibold">
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+          <span>
+            Registration confirmed for <strong>{justRegistered}</strong>! Your Gate QR Pass is ready below.
+          </span>
+        </div>
+      )}
 
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-pulse">

@@ -136,12 +136,18 @@ export const scanAndVerifyTicket = async (req: AuthRequest, res: Response): Prom
         const certSerial = `CERT-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
         const verificationUrl = `${config.frontendUrl}/certificates/verify/${certSerial}`;
 
+        const sponsorsForCert =
+          template?.sponsors && template.sponsors.length > 0
+            ? template.sponsors
+            : event.sponsors || [];
+
         const pdfPath = await generateCertificatePdf({
           certificateId: certSerial,
           participantName: participant?.name || 'Participant',
           eventTitle: event.title,
+          eventType: event.eventType || 'event',
           eventDate: event.startDate.toLocaleDateString('en-US', { dateStyle: 'long' }),
-          organizerName: template?.signatureName || req.user?.name || 'EventSphere Committee',
+          organizerName: template?.signatureName || req.user?.name || 'Elevate Committee',
           organizerRole: template?.signatureTitle || 'Lead Organizer',
           verificationUrl,
           template: template
@@ -151,10 +157,18 @@ export const scanAndVerifyTicket = async (req: AuthRequest, res: Response): Prom
                 bodyText: template.bodyText,
                 primaryColor: template.primaryColor,
                 accentColor: template.accentColor,
+                backgroundColor: template.backgroundColor,
+                textColor: template.textColor,
+                fontFamily: template.fontFamily,
+                themeName: template.themeName,
                 borderStyle: template.borderStyle,
                 showQr: template.showQr,
+                sponsors: sponsorsForCert,
               }
-            : undefined,
+            : {
+                sponsors: sponsorsForCert,
+                showQr: true,
+              },
         });
 
         certificateRecord = await Certificate.create({
@@ -164,9 +178,13 @@ export const scanAndVerifyTicket = async (req: AuthRequest, res: Response): Prom
           attendanceId: attendance._id,
           participantName: participant?.name || 'Participant',
           eventTitle: event.title,
+          eventType: event.eventType || 'event',
           eventDate: event.startDate,
           pdfPath,
           verificationUrl,
+          themeName: template?.themeName || 'Elevate Standard',
+          fontFamily: template?.fontFamily || 'Helvetica',
+          sponsors: sponsorsForCert,
           status: 'issued',
           issuedAt: new Date(),
         });

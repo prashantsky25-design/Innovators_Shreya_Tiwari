@@ -20,6 +20,8 @@ import galleryRoutes from './routes/galleryRoutes.js';
 import rewardRoutes from './routes/rewardRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import agentRoutes from './routes/agentRoutes.js';
+import submissionRoutes from './routes/submissionRoutes.js';
 
 const app = express();
 
@@ -72,6 +74,8 @@ app.use('/api/gallery', galleryRoutes);
 app.use('/api/rewards', rewardRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/agents', agentRoutes);
+app.use('/api/submissions', submissionRoutes);
 
 app.get('/api/health', (req, res) => {
   res.json({
