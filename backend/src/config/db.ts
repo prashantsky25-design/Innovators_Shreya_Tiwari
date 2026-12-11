@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import dns from 'dns';
 import fs from 'fs';
 import path from 'path';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -36,6 +37,11 @@ export const connectDB = async (): Promise<void> => {
       uri = await startLocalPersistentMongo();
     } else {
       console.log(`🔄 Connecting to configured MongoDB instance...`);
+      if (uri.startsWith('mongodb+srv://')) {
+        try {
+          dns.setServers(['8.8.8.8', '1.1.1.1']);
+        } catch {}
+      }
     }
 
     await mongoose.connect(uri, {
