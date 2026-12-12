@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import dns from 'dns';
+import tls from 'tls';
 import fs from 'fs';
 import path from 'path';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -41,15 +42,37 @@ export const connectDB = async (): Promise<void> => {
       if (uri.startsWith('mongodb+srv://')) {
         try {
           dns.setDefaultResultOrder('ipv4first');
-          dns.setServers(['8.8.8.8', '1.1.1.1']);
+          if (config.nodeEnv !== 'production') {
+            dns.setServers(['8.8.8.8', '1.1.1.1']);
+          }
         } catch {}
       }
     }
 
-    await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 20000,
-      family: 4,
-    });
+    try {
+      await mongoose.connect(uri, {
+        serverSelectionTimeoutMS: 20000,
+        family: 4,
+      });
+    } catch (firstErr: any) {
+      const msg = String(firstErr?.message || '');
+      const hasSslAlert =
+        msg.includes('SSL') ||
+        msg.includes('tls') ||
+        (firstErr?.reason?.servers instanceof Map &&
+          Array.from(firstErr.reason.servers.values()).some((d: any) =>
+            String(d?.error?.message || '').match(/SSL|tls/i)
+          ));
+
+      if (!hasSslAlert) throw firstErr;
+
+      console.warn('⚠️ TLS handshake failed; retrying MongoDB connection with TLSv1.2...');
+      tls.DEFAULT_MAX_VERSION = 'TLSv1.2';
+      await mongoose.connect(uri, {
+        serverSelectionTimeoutMS: 20000,
+        family: 4,
+      });
+    }
 
     console.log(`🎉 MongoDB successfully connected: ${mongoose.connection.host}/${mongoose.connection.name}`);
   } catch (err: any) {
