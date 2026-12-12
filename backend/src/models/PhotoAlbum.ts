@@ -16,6 +16,7 @@ export interface IPhotoAlbum extends Document {
   title: string;
   description: string;
   photos: IPhotoItem[];
+  driveUrl?: string;
   isPublished: boolean;
   publishedAt?: Date;
   createdAt: Date;
@@ -38,13 +39,13 @@ const PhotoAlbumSchema = new Schema<IPhotoAlbum>(
     title: { type: String, required: true },
     description: { type: String, default: '' },
     photos: [PhotoItemSchema],
+    driveUrl: { type: String },
     isPublished: { type: Boolean, default: false },
     publishedAt: { type: Date },
   },
   { timestamps: true }
 );
 
-PhotoAlbumSchema.index({ eventId: 1 });
 PhotoAlbumSchema.index({ organizerId: 1 });
 
 export const PhotoAlbum = mongoose.model<IPhotoAlbum>('PhotoAlbum', PhotoAlbumSchema);

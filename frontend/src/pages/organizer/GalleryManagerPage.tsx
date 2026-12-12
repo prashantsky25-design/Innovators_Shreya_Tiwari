@@ -1,205 +1,151 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { api } from '../../services/api.js';
-import {
-  Image as ImageIcon,
-  Upload,
-  Trash2,
-  Share2,
-  Check,
-  ArrowLeft,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowLeft, ExternalLink } from 'lucide-react';
+import { api, resolveAssetUrl } from '../../services/api.js';
+import type { PhotoAlbumItem } from '../../types/index.js';
 
-export const GalleryManagerPage: React.FC = () => {
+export function GalleryManagerPage() {
   const { eventId } = useParams<{ eventId: string }>();
-  const [photos, setPhotos] = useState<any[]>([]);
-  const [photoUrl, setPhotoUrl] = useState('');
-  const [caption, setCaption] = useState('');
-  const [isPublished, setIsPublished] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const [publishSuccess, setPublishSuccess] = useState(false);
-
-  const fetchAlbum = async () => {
-    if (!eventId) return;
-    try {
-      const res = await api.getGallery(eventId);
-      if (res.success && res.album) {
-        setPhotos(res.album.photos || []);
-        setIsPublished(res.album.isPublished || false);
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [album, setAlbum] = useState<PhotoAlbumItem>();
+  const [driveInput, setDriveInput] = useState('');
+  const [source, setSource] = useState<'files' | 'url'>('files');
+  const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    fetchAlbum();
+    if (!eventId) return;
+    let active = true;
+    setAlbum(undefined);
+    setError('');
+    setStatus('');
+    api.getGallery(eventId).then(({ album }) => {
+      if (active) {
+        setAlbum(album);
+        setDriveInput(album.driveUrl ?? '');
+      }
+    }).catch((error: Error) => { if (active) setError(error.message); });
+    return () => { active = false; };
   }, [eventId]);
 
-  const handleAddPhoto = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!photoUrl || !eventId) return;
-
-    setUploading(true);
+  async function update(action: () => Promise<{ album: PhotoAlbumItem }>, message: string) {
+    setPending(true);
+    setError('');
+    setStatus('');
     try {
-      const formData = new FormData();
-      formData.append('url', photoUrl);
-      formData.append('caption', caption);
-
-      const res = await api.uploadGalleryPhoto(eventId, formData);
-      if (res.success && res.album) {
-        setPhotos(res.album.photos || []);
-        setPhotoUrl('');
-        setCaption('');
-      }
-    } catch (err: any) {
-      alert(err.message || 'Failed to upload photo');
+      const result = await action();
+      setAlbum(result.album);
+      setStatus(message);
+      return result.album;
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not update the gallery.');
     } finally {
-      setUploading(false);
+      setPending(false);
     }
-  };
+  }
 
-  const handlePublish = async () => {
+  async function addPhotos(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (!eventId) return;
-    setPublishing(true);
-    setPublishSuccess(false);
+    const form = event.currentTarget;
+    const result = await update(() => api.uploadGalleryPhoto(eventId, new FormData(form)), 'Photos added to the gallery.');
+    if (result) form.reset();
+  }
 
-    try {
-      const res = await api.publishAlbum(eventId);
-      if (res.success) {
-        setIsPublished(true);
-        setPublishSuccess(true);
-        setTimeout(() => setPublishSuccess(false), 4000);
-      }
-    } catch (err: any) {
-      alert(err.message || 'Failed to publish album');
-    } finally {
-      setPublishing(false);
-    }
-  };
+  async function saveDriveLink(url: string) {
+    if (!eventId) return;
+    const result = await update(() => api.saveGalleryDriveLink(eventId, url), url ? 'Google Drive link saved.' : 'Google Drive link removed.');
+    if (result) setDriveInput(result.driveUrl ?? '');
+  }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      <Link
-        to="/organizer/dashboard"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-indigo-600 transition-colors"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        Back to Dashboard
+    <div className="civic-container civic-workspace">
+      <Link to="/organizer/dashboard" className="civic-text-link">
+        <ArrowLeft size={16} aria-hidden="true" /> Back to Dashboard
       </Link>
-
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider">
-            <ImageIcon className="w-4 h-4" />
-            Website Photo Gallery Manager
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Manage Event Photographs
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Upload official high-resolution photographs. Attendees access photos directly on the website.
-          </p>
+      <div className="page-heading">
+        <div>
+          <h1>Event photos</h1>
+          <p>Build the gallery, then publish it and notify verified attendees.</p>
         </div>
-
-        <button
-          onClick={handlePublish}
-          disabled={publishing || photos.length === 0}
-          className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl font-bold text-xs shadow-md transition-all ${
-            isPublished
-              ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-              : 'bg-indigo-600 text-white hover:bg-indigo-700'
-          }`}
-        >
-          {publishing ? 'Publishing...' : isPublished ? 'Re-Publish & Notify Attendees' : 'Publish Gallery to Attendees'}
-        </button>
-      </div>
-
-      {publishSuccess && (
-        <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs flex items-center gap-2">
-          <Check className="w-4 h-4 text-emerald-600" />
-          <span>Photo gallery published! In-app notifications and email links sent to all verified attendees.</span>
-        </div>
-      )}
-
-      {/* Upload New Photo Card */}
-      <form
-        onSubmit={handleAddPhoto}
-        className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-md space-y-4"
-      >
-        <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-          <Upload className="w-4 h-4 text-indigo-500" />
-          Add Photograph to Event Album
-        </h3>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Photo Image URL *</label>
-            <input
-              type="url"
-              required
-              value={photoUrl}
-              onChange={(e) => setPhotoUrl(e.target.value)}
-              placeholder="https://images.unsplash.com/..."
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Photo Caption</label>
-            <input
-              type="text"
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              placeholder="e.g. Keynote speech on deep learning architectures"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white"
-            />
-          </div>
-        </div>
-
-        <button
-          type="submit"
-          disabled={uploading || !photoUrl}
-          className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs disabled:opacity-50 transition-all shadow-sm"
-        >
-          {uploading ? 'Adding...' : 'Add to Album'}
-        </button>
-      </form>
-
-      {/* Photos Grid */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between text-xs text-slate-500">
-          <span>{photos.length} Photographs in Album</span>
-          <span>Status: {isPublished ? 'Published on Website' : 'Draft (Unpublished)'}</span>
-        </div>
-
-        {photos.length === 0 ? (
-          <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-500">
-            No photos uploaded to this event album yet.
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-            {photos.map((p, idx) => (
-              <div
-                key={p._id || idx}
-                className="group relative aspect-square rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 shadow-sm"
-              >
-                <img src={p.url} alt={p.caption || 'Photo'} className="w-full h-full object-cover" />
-                {p.caption && (
-                  <div className="absolute bottom-0 inset-x-0 bg-slate-950/80 text-white p-2 text-[10px] truncate">
-                    {p.caption}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+        {album && eventId && (
+          <button type="button" className="civic-button civic-button-primary"
+            disabled={pending || (!album.photos.length && !album.driveUrl)}
+            onClick={() => void update(() => api.publishAlbum(eventId), 'Gallery published. Verified attendees were notified.')}>
+            {album.isPublished ? 'Republish and notify attendees' : 'Publish gallery to attendees'}
+          </button>
         )}
       </div>
+      {error && <p className="civic-status" role="alert">{error}</p>}
+      {status && <p className="civic-status" role="status">{status}</p>}
+      {!album && !error && <p role="status">Loading gallery…</p>}
+      {album && <>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <form onSubmit={addPhotos} className="civic-submission civic-form">
+            <h2>Add photos</h2>
+            <fieldset className="civic-form" disabled={pending}>
+              <legend className="sr-only">Photo source</legend>
+              <div className="civic-actions" role="group" aria-label="Photo source">
+                <button type="button" className={`civic-button ${source === 'files' ? 'civic-button-primary' : ''}`}
+                  aria-pressed={source === 'files'} onClick={() => setSource('files')}>Upload files</button>
+                <button type="button" className={`civic-button ${source === 'url' ? 'civic-button-primary' : ''}`}
+                  aria-pressed={source === 'url'} onClick={() => setSource('url')}>Use image URL</button>
+              </div>
+              {source === 'files' ? (
+                <label className="civic-field"><span>Photo files</span>
+                  <input key="files" name="photo" type="file" accept="image/jpeg,image/png,image/webp" multiple required />
+                  <small>Choose up to five JPG, PNG or WebP files, up to 10 MB each.</small>
+                </label>
+              ) : (
+                <label className="civic-field"><span>Photo image URL</span>
+                  <input key="url" name="url" type="url" placeholder="https://example.com/photo.jpg" required />
+                </label>
+              )}
+              <label className="civic-field"><span>{source === 'files' ? 'Caption for this batch' : 'Photo caption'} (optional)</span>
+                <input name="caption" maxLength={500} />
+              </label>
+              <button className="civic-button" type="submit">Add to album</button>
+            </fieldset>
+          </form>
+          <form className="civic-submission civic-form" onSubmit={(event) => {
+            event.preventDefault();
+            void saveDriveLink(driveInput.trim());
+          }}>
+            <h2>Google Drive</h2>
+            <label className="civic-field"><span>Folder or file share link</span>
+              <input type="url" value={driveInput} onChange={(event) => setDriveInput(event.target.value)}
+                placeholder="https://drive.google.com/drive/folders/…" disabled={pending} required />
+              <small>Give your attendees access in Google Drive so they can open the link from the gallery.</small>
+            </label>
+            <div className="civic-actions">
+              <button className="civic-button" type="submit" disabled={pending || !driveInput.trim()}>Save Drive link</button>
+              {album.driveUrl && (
+                <>
+                  <a className="civic-text-link" href={album.driveUrl} target="_blank" rel="noopener noreferrer">
+                    Preview in Drive <ExternalLink size={15} aria-hidden="true" />
+                  </a>
+                  <button className="civic-button" type="button" disabled={pending} onClick={() => void saveDriveLink('')}>Remove link</button>
+                </>
+              )}
+            </div>
+          </form>
+        </div>
+        <section className="space-y-3">
+          <div className="civic-actions justify-between">
+            <h2>Album</h2>
+            <span>{album.isPublished ? 'Published' : 'Draft'}</span>
+          </div>
+          {album.photos.length === 0 && <p className="civic-status">{album.driveUrl ? 'This album uses a Google Drive link.' : 'Add photos or a Google Drive link to get started.'}</p>}
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+            {album.photos.map((photo) => (
+              <figure key={photo._id ?? photo.url} className="relative aspect-square rounded overflow-hidden bg-[var(--surface-tinted)] border border-[var(--border)]">
+                <img src={resolveAssetUrl(photo.url)} alt={photo.caption || 'Event photo'} loading="lazy" className="w-full h-full object-cover" />
+                {photo.caption && <figcaption className="absolute inset-x-0 bottom-0 bg-black/80 text-white px-2 py-1 text-sm truncate">{photo.caption}</figcaption>}
+              </figure>
+            ))}
+          </div>
+        </section>
+      </>}
     </div>
   );
-};
+}

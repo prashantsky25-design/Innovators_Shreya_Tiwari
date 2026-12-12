@@ -26,7 +26,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({ photos }) => {
 
   if (!photos || photos.length === 0) {
     return (
-      <div className="text-center py-12 bg-slate-50 dark:bg-slate-900 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
+      <div className="text-center py-12 bg-slate-50 dark:bg-slate-900 rounded border border-dashed border-slate-200 dark:border-slate-800">
         <p className="text-sm text-slate-500 dark:text-slate-400">
           No event photographs uploaded yet.
         </p>
@@ -42,7 +42,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({ photos }) => {
           <div
             key={photo._id || idx}
             onClick={() => openPhoto(idx)}
-            className="group relative aspect-video sm:aspect-square rounded-xl overflow-hidden cursor-pointer bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800"
+            className="group relative aspect-video sm:aspect-square rounded overflow-hidden cursor-pointer bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800"
           >
             <img
               src={photo.url}
@@ -51,7 +51,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({ photos }) => {
               loading="lazy"
             />
             <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center p-3 text-white">
-              <Maximize2 className="w-5 h-5 drop-shadow" />
+              <Maximize2 className="w-5 h-5" />
               {photo.caption && (
                 <div className="absolute bottom-2 left-2 right-2 text-[11px] truncate text-slate-100 bg-slate-900/80 px-2 py-0.5 rounded">
                   {photo.caption}
@@ -64,7 +64,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({ photos }) => {
 
       {/* Full-screen Lightbox Modal */}
       {selectedIndex !== null && (
-        <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 bg-slate-950/95 flex flex-col justify-between p-4 sm:p-6 duration-200">
           {/* Top Bar */}
           <div className="flex items-center justify-between text-white">
             <div className="text-xs font-semibold text-slate-300">
@@ -96,7 +96,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({ photos }) => {
             <img
               src={photos[selectedIndex].url}
               alt={photos[selectedIndex].caption || 'Event photo'}
-              className="max-h-[78vh] max-w-[90vw] object-contain rounded-lg shadow-2xl"
+              className="max-h-[78vh] max-w-[90vw] object-contain rounded"
             />
 
             {photos.length > 1 && (
