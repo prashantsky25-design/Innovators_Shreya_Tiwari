@@ -1,512 +1,205 @@
-import React, { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../../services/api.js';
-import { EventItem, DomainItem } from '../../types/index.js';
-import { EventMap } from '../../components/EventMap.js';
-import {
-  Search,
-  Filter,
-  MapPin,
-  Calendar,
-  Grid,
-  List,
-  Map as MapIcon,
-  Navigation,
-  Compass,
-  Trophy,
-  Users,
-} from 'lucide-react';
+import { OpportunityCalendar } from '../../components/OpportunityCalendar.js';
+import { useAuth } from '../../context/AuthContext.js';
+import { useLocale } from '../../context/LocaleContext.js';
+import { api, resolveAssetUrl } from '../../services/api.js';
+import type { EventItem, DomainItem } from '../../types/index.js';
+
+const EventMap = lazy(() => import('../../components/EventMap.js').then((module) => ({ default: module.EventMap })));
+const cacheKey = 'nexusgate-public-opportunities-v1';
+const languageNames: Record<string, string> = { en: 'English', mr: 'मराठी', hi: 'हिन्दी', or: 'ଓଡ଼ିଆ' };
+const initialFilters = { search: '', domain: 'All', dateFilter: 'upcoming', priceType: 'all', mode: '', language: '', accessibility: '', eligibility: '', sort: 'soonest' };
+
+function readSaved(key: string): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(saved) ? saved.filter((value) => typeof value === 'string') : [];
+  } catch { return []; }
+}
+
+function readCache(type: 'all' | 'event' | 'hackathon'): EventItem[] | undefined {
+  try {
+    const cached = JSON.parse(localStorage.getItem(cacheKey) ?? '{}') as Record<string, EventItem[]>;
+    return cached[type];
+  } catch { return undefined; }
+}
 
 interface ExploreEventsProps {
   defaultType?: 'all' | 'event' | 'hackathon';
 }
 
-export const ExploreEvents: React.FC<ExploreEventsProps> = ({ defaultType = 'all' }) => {
+export function ExploreEvents({ defaultType = 'all' }: ExploreEventsProps) {
+  const { t, locale } = useLocale();
+  const { user } = useAuth();
+  const savedKey = `nexusgate-saved-opportunities-${user?.id || 'local'}`;
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [saved, setSaved] = useState(readSaved(savedKey));
   const [events, setEvents] = useState<EventItem[]>([]);
   const [domains, setDomains] = useState<DomainItem[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  // Filter States
-  const [eventTypeFilter, setEventTypeFilter] = useState<'all' | 'event' | 'hackathon'>(defaultType);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'offline' | 'error'>('loading');
+  const [locationError, setLocationError] = useState(false);
+  const [filters, setFilters] = useState(initialFilters);
   const [search, setSearch] = useState('');
-  const [selectedDomain, setSelectedDomain] = useState('All');
-  const [dateFilter, setDateFilter] = useState('all');
-  const [priceType, setPriceType] = useState('all');
-  const [viewMode, setViewMode] = useState<'grid' | 'list' | 'map'>('grid');
-
-  useEffect(() => {
-    setEventTypeFilter(defaultType);
-  }, [defaultType]);
-
-  // Geolocation States
-  const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
-  const [radiusKm, setRadiusKm] = useState<number>(25);
-  const [isLocating, setIsLocating] = useState(false);
-
-  const fetchDomains = async () => {
-    try {
-      const res = await api.getDomains();
-      if (res.success) {
-        setDomains(res.domains);
-      }
-    } catch (e) {}
+  const [eligibility, setEligibility] = useState('');
+  const [type, setType] = useState(defaultType);
+  const [view, setView] = useState<'list' | 'grid' | 'calendar' | 'map'>('list');
+  const [geo, setGeo] = useState<[number, number] | null>(null);
+  const [radiusKm, setRadius] = useState(25);
+  const [refresh, setRefresh] = useState(0);
+  const dateFormat = new Intl.DateTimeFormat(locale === 'mr' ? 'mr-IN' : 'en-IN', { dateStyle: 'medium' });
+  const modeLabels = {
+    online: t('Online', 'ऑनलाइन'),
+    'in-person': t('In person', 'प्रत्यक्ष'),
+    hybrid: t('Hybrid', 'मिश्र'),
   };
+  const visible = savedOnly ? events.filter((event) => saved.includes(event._id)) : events;
+  const changed = (key: keyof typeof initialFilters, value: string) => setFilters((current) => ({ ...current, [key]: value }));
 
-  const fetchEvents = async () => {
-    setLoading(true);
-    try {
-      const params: any = {
-        domain: selectedDomain,
-        search,
-        priceType,
-        dateFilter,
-        sort: 'newest',
-      };
-
-      if (eventTypeFilter !== 'all') {
-        params.eventType = eventTypeFilter;
-      }
-
-      if (userLocation) {
-        params.lat = userLocation[0];
-        params.lng = userLocation[1];
-        params.radiusKm = radiusKm;
-      }
-
-      const res = await api.getEvents(params);
-      if (res.success) {
-        setEvents(res.events);
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  useEffect(() => setType(defaultType), [defaultType]);
+  useEffect(() => setSaved(readSaved(savedKey)), [savedKey]);
   useEffect(() => {
-    fetchDomains();
+    let active = true;
+    api.getDomains().then((result) => { if (active && result.success) setDomains(result.domains); }).catch(() => {});
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    fetchEvents();
-  }, [eventTypeFilter, selectedDomain, dateFilter, priceType, userLocation, radiusKm]);
+    let active = true;
+    setStatus('loading');
+    api.getEvents({ ...filters, eventType: type, ...(geo && { lat: geo[0], lng: geo[1], radiusKm }) })
+      .then((result) => {
+        if (!active) return;
+        if (!result.success) throw new Error('Catalog unavailable');
+        setEvents(result.events);
+        setStatus('ready');
+        const unfiltered = !geo && Object.entries(filters).every(([key, value]) => value === initialFilters[key as keyof typeof initialFilters]);
+        if (unfiltered) {
+          try {
+            const cached = JSON.parse(localStorage.getItem(cacheKey) ?? '{}');
+            cached[type] = (result.events as EventItem[]).map((event) => ({
+              _id: event._id, slug: event.slug, eventType: event.eventType, title: event.title, description: event.description?.slice(0, 240),
+              venueName: event.venueName, address: event.address, startDate: event.startDate,
+              registrationDeadline: event.registrationDeadline, eligibility: event.eligibility, price: event.price,
+              participationMode: event.participationMode, participationLanguages: event.participationLanguages,
+              accessibilityNotes: event.accessibilityNotes, location: event.location, coverImage: event.coverImage,
+            }));
+            localStorage.setItem(cacheKey, JSON.stringify(cached));
+          } catch { /* Browsing can continue if storage is unavailable. */ }
+        }
+      }).catch(() => {
+        if (!active) return;
+        const cached = readCache(type);
+        setEvents(cached ?? []);
+        setStatus(cached ? 'offline' : 'error');
+      });
+    return () => { active = false; };
+  }, [filters, geo, radiusKm, refresh, type]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    fetchEvents();
-  };
+  function searchCatalog(event: FormEvent) {
+    event.preventDefault();
+    setFilters({ ...filters, search: search.trim(), eligibility: eligibility.trim() });
+  }
 
-  const requestUserLocation = () => {
-    if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your browser.');
-      return;
-    }
-    setIsLocating(true);
+  function saveOpportunity(id: string) {
+    setSaved((previous) => {
+      const next = previous.includes(id) ? previous.filter((value) => value !== id) : [...previous, id];
+      try { localStorage.setItem(savedKey, JSON.stringify(next)); } catch { /* Keep the selection in this tab. */ }
+      return next;
+    });
+  }
+
+  function locate() {
+    setLocationError(false);
+    if (!navigator.geolocation) { setLocationError(true); return; }
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setUserLocation([pos.coords.latitude, pos.coords.longitude]);
-        setIsLocating(false);
-      },
-      (err) => {
-        alert('Could not access GPS location. You can still explore all events on the map.');
-        setIsLocating(false);
-      }
+      ({ coords }) => setGeo([coords.latitude, coords.longitude]),
+      () => setLocationError(true),
+      { timeout: 10000 },
     );
-  };
+  }
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Header & Search Bar */}
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              {eventTypeFilter === 'hackathon'
-                ? 'Explore Hyperlocal Hackathons'
-                : eventTypeFilter === 'event'
-                ? 'Explore Community Events'
-                : 'Explore Events & Hackathons'}
-            </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              {eventTypeFilter === 'hackathon'
-                ? 'Compete in 24–48 hour build sprints, team up, win prize pools, and earn sponsor-branded QR certificates.'
-                : 'Find workshops, tech summits, conferences, and hackathons in your neighborhood.'}
-            </p>
-          </div>
+  function select(key: 'dateFilter' | 'priceType' | 'domain' | 'mode' | 'language' | 'accessibility' | 'sort', title: string, options: [string, string][]) {
+    return <label className="civic-field"><span>{title}</span><select value={filters[key]} onChange={(event) => changed(key, event.target.value)}>
+      {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select></label>;
+  }
 
-          {/* Hackathons vs Events Division Tabs */}
-          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 self-start">
-            <button
-              type="button"
-              onClick={() => setEventTypeFilter('all')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                eventTypeFilter === 'all'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-              }`}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              onClick={() => setEventTypeFilter('event')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                eventTypeFilter === 'event'
-                  ? 'bg-[#11468C] text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-[#11468C]'
-              }`}
-            >
-              Events
-            </button>
-            <button
-              type="button"
-              onClick={() => setEventTypeFilter('hackathon')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                eventTypeFilter === 'hackathon'
-                  ? 'bg-[#F2BC79] text-[#11468C] shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-[#11468C]'
-              }`}
-            >
-              <Trophy className="w-3.5 h-3.5" />
-              Hackathons
-            </button>
+  return <div className="civic-container civic-workspace">
+    <header className="page-heading">
+      <h1>{defaultType === 'hackathon' ? t('Find a hackathon', 'हॅकाथॉन शोधा') : t('Find an event', 'कार्यक्रम शोधा')}</h1>
+    </header>
+    <form id="catalog-search" className="catalog-search" onSubmit={searchCatalog}>
+      <label className="civic-field"><span>{t('Search by name or topic', 'नाव किंवा विषय शोधा')}</span>
+        <input type="search" maxLength={150} value={search} onChange={(event) => setSearch(event.target.value)} />
+      </label>
+      <button className="civic-button civic-button-primary">{t('Search', 'शोधा')}</button>
+    </form>
+    <button type="button" className="civic-button catalog-filter-toggle" aria-expanded={filtersOpen} aria-controls="catalog-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+      {filtersOpen ? t('Hide filters', 'फिल्टर लपवा') : t('Show filters', 'फिल्टर दाखवा')}
+    </button>
+    <div className="catalog-layout">
+      <aside id="catalog-filters" className="catalog-filters" data-open={filtersOpen}>
+        <div className="civic-section-heading"><h2>{t('Filters', 'फिल्टर')}</h2>
+          <button type="button" className="civic-text-link" onClick={() => {
+            setFilters(initialFilters); setSearch(''); setEligibility(''); setGeo(null); setSavedOnly(false);
+          }}>{t('Clear', 'साफ करा')}</button>
+        </div>
+        <label className="civic-field"><span>{t('Eligibility keywords', 'पात्रतेचे कीवर्ड')}</span>
+          <input form="catalog-search" maxLength={150} value={eligibility} onChange={(event) => setEligibility(event.target.value)} />
+        </label>
+        <label className="civic-field"><span>{t('Opportunity type', 'संधीचा प्रकार')}</span><select value={type}
+          onChange={(event) => setType(event.target.value as typeof type)}>
+          <option value="all">{t('All opportunities', 'सर्व संधी')}</option><option value="event">{t('Events', 'कार्यक्रम')}</option><option value="hackathon">{t('Hackathons', 'हॅकाथॉन')}</option>
+        </select></label>
+        {select('domain', t('Category', 'श्रेणी'), [['All', t('All categories', 'सर्व श्रेणी')], ...domains.map((domain): [string, string] => [domain.name, domain.name])])}
+        {select('dateFilter', t('When', 'कधी'), [['upcoming', t('Upcoming', 'आगामी')], ['today', t('Today', 'आज')], ['this_week', t('Next seven days', 'पुढील सात दिवस')], ['all', t('All dates', 'सर्व तारखा')]])}
+        {select('priceType', t('Entry fee', 'प्रवेश शुल्क'), [['all', t('Any price', 'कोणतेही शुल्क')], ['free', t('Free', 'मोफत')], ['paid', t('Paid', 'सशुल्क')]])}
+        {select('mode', t('Participation format', 'सहभागाचा प्रकार'), [['', t('Any format', 'कोणताही प्रकार')], ...Object.entries(modeLabels)])}
+        {select('language', t('Event language', 'कार्यक्रमाची भाषा'), [['', t('Any language', 'कोणतीही भाषा')], ...Object.entries(languageNames)])}
+        {select('accessibility', t('Accessibility', 'प्रवेशयोग्यता'), [['', t('All opportunities', 'सर्व संधी')], ['true', t('With accessibility information', 'प्रवेशयोग्यता माहिती असलेल्या संधी')]])}
+        {select('sort', t('Sort by', 'क्रम लावा'), [['soonest', t('Start date', 'प्रारंभ तारीख')], ['newest', t('Recently added', 'अलीकडे जोडलेले')], ['deadline', t('Registration deadline', 'नोंदणीची अंतिम तारीख')]])}
+        <button className="civic-button" type="submit" form="catalog-search">{t('Apply search filters', 'शोध फिल्टर लागू करा')}</button>
+      </aside>
+      <section className="catalog-results" aria-label={t('Results', 'निकाल')}>
+        <div className="catalog-toolbar civic-actions">
+          <button className="civic-button" type="button" onClick={geo ? () => setGeo(null) : locate}>{geo ? t('Clear location filter', 'स्थान फिल्टर काढा') : t('Near me', 'जवळपास')}</button>
+          {geo && <label className="civic-field">{t('Radius', 'अंतर')} · {radiusKm} km<input type="range" min={5} max={50} step={5}
+            value={radiusKm} onChange={(event) => setRadius(Number(event.target.value))} /></label>}
+          <button className="civic-button" type="button" aria-pressed={savedOnly} onClick={() => setSavedOnly(!savedOnly)}>{t('Saved opportunities', 'जतन केलेल्या संधी')}</button>
+          <div className="section-tabs" role="group" aria-label={t('Display', 'दृश्य')}>
+            {([['list', t('List', 'यादी')], ['grid', t('Grid', 'चौकटी')], ['calendar', t('Calendar', 'दिनदर्शिका')], ['map', t('Map', 'नकाशा')]] as const).map(([mode, label]) =>
+              <button type="button"
+                key={mode} aria-pressed={view === mode} onClick={() => setView(mode)}>{label}</button>)}
           </div>
         </div>
-
-        {/* Search input with submit button */}
-        <form onSubmit={handleSearchSubmit} className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search events by title, keyword, venue, or tags..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white shadow-sm"
-            />
-          </div>
-          <button
-            type="submit"
-            className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#11468C] to-[#0F528C] hover:from-[#0F528C] hover:to-[#0798F2] text-white font-bold text-sm shadow-md transition-all"
-          >
-            Search
-          </button>
-        </form>
-      </div>
-
-      {/* Filter Chips & View Mode Controls */}
-      <div className="space-y-4 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        {/* Domain Chips */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none">
-          <button
-            onClick={() => setSelectedDomain('All')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-all ${
-              selectedDomain === 'All'
-                ? 'bg-[#11468C] text-white shadow-sm'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-[#F2C4B3]/25 dark:hover:bg-slate-700'
-            }`}
-          >
-            All Domains
-          </button>
-          {domains.map((dom) => (
-            <button
-              key={dom._id}
-              onClick={() => setSelectedDomain(dom.name)}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-all ${
-                selectedDomain === dom.name
-                  ? 'bg-[#11468C] text-white shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-[#F2C4B3]/25 dark:hover:bg-slate-700'
-              }`}
-            >
-              {dom.name}
-            </button>
-          ))}
-        </div>
-
-        {/* Secondary Filters Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-          {/* Date & Price Selectors */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg overflow-x-auto max-w-full">
-              <button
-                onClick={() => setDateFilter('upcoming')}
-                className={`px-2.5 py-1 rounded-md font-medium transition-all ${
-                  dateFilter === 'upcoming' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                Upcoming
-              </button>
-              <button
-                onClick={() => setDateFilter('today')}
-                className={`px-2.5 py-1 rounded-md font-medium transition-all ${
-                  dateFilter === 'today' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                Today
-              </button>
-              <button
-                onClick={() => setDateFilter('this_week')}
-                className={`px-2.5 py-1 rounded-md font-medium transition-all ${
-                  dateFilter === 'this_week' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                This Week
-              </button>
-              <button
-                onClick={() => setDateFilter('all')}
-                className={`px-2.5 py-1 rounded-md font-medium transition-all ${
-                  dateFilter === 'all' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                All
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
-              <button
-                onClick={() => setPriceType('all')}
-                className={`px-2.5 py-1 rounded-md font-medium transition-all ${
-                  priceType === 'all' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                All Prices
-              </button>
-              <button
-                onClick={() => setPriceType('free')}
-                className={`px-2.5 py-1 rounded-md font-medium transition-all ${
-                  priceType === 'free' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                Free
-              </button>
-              <button
-                onClick={() => setPriceType('paid')}
-                className={`px-2.5 py-1 rounded-md font-medium transition-all ${
-                  priceType === 'paid' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                Paid
-              </button>
-            </div>
-          </div>
-
-          {/* Location Radius & View Mode Switcher */}
-          <div className="flex items-center justify-between sm:justify-end gap-2.5 w-full sm:w-auto">
-            <div className="flex items-center gap-2">
-              <button
-                onClick={requestUserLocation}
-                disabled={isLocating}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-medium transition-colors ${
-                  userLocation
-                    ? 'bg-sky-50 dark:bg-sky-950/40 border-sky-300 dark:border-sky-800 text-sky-700 dark:text-sky-300'
-                    : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                <Navigation className="w-3.5 h-3.5" />
-                <span>{isLocating ? 'Locating...' : userLocation ? `Nearby (${radiusKm} km)` : 'Near Me'}</span>
-              </button>
-
-              {userLocation && (
-                <input
-                  type="range"
-                  min="5"
-                  max="50"
-                  step="5"
-                  value={radiusKm}
-                  onChange={(e) => setRadiusKm(parseInt(e.target.value, 10))}
-                  title={`Radius: ${radiusKm}km`}
-                  className="w-16 sm:w-20 accent-indigo-600"
-                />
-              )}
-            </div>
-
-            {/* View Mode Toggle */}
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
-              <button
-                onClick={() => setViewMode('grid')}
-                className={`p-1.5 rounded-md ${viewMode === 'grid' ? 'bg-white dark:bg-slate-700 shadow-xs' : 'text-slate-500'}`}
-                title="Grid View"
-              >
-                <Grid className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setViewMode('list')}
-                className={`p-1.5 rounded-md ${viewMode === 'list' ? 'bg-white dark:bg-slate-700 shadow-xs' : 'text-slate-500'}`}
-                title="List View"
-              >
-                <List className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setViewMode('map')}
-                className={`p-1.5 rounded-md ${viewMode === 'map' ? 'bg-white dark:bg-slate-700 shadow-xs' : 'text-slate-500'}`}
-                title="Map View"
-              >
-                <MapIcon className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Results View */}
-      {viewMode === 'map' ? (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>Showing {events.length} event locations on OpenStreetMap</span>
-          </div>
-          <EventMap events={events} userLocation={userLocation} radiusKm={radiusKm} height="600px" />
-        </div>
-      ) : loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {[1, 2, 3, 4, 5, 6].map((n) => (
-            <div key={n} className="h-80 rounded-2xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
-          ))}
-        </div>
-      ) : events.length === 0 ? (
-        <div className="text-center py-16 bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 space-y-3">
-          <Compass className="w-12 h-12 text-slate-400 mx-auto stroke-1" />
-          <h3 className="font-bold text-slate-800 dark:text-slate-200 text-base">No events found</h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-            Try adjusting your search terms, expanding the radius, or clearing domain filters.
-          </p>
-          <button
-            onClick={() => {
-              setSelectedDomain('All');
-              setSearch('');
-              setDateFilter('all');
-              setPriceType('all');
-              setUserLocation(null);
-            }}
-            className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold"
-          >
-            Reset All Filters
-          </button>
-        </div>
-      ) : viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {events.map((ev) => (
-            <div
-              key={ev._id}
-              className="group flex flex-col rounded-3xl overflow-hidden bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-[#0798F2] dark:hover:border-[#0798F2] transition-all duration-300 shadow-sm hover:shadow-xl hover:shadow-[#11468C]/10 hover:-translate-y-1"
-            >
-              <div className="relative aspect-video overflow-hidden bg-slate-100 dark:bg-slate-800">
-                <img
-                  src={ev.coverImage}
-                  alt={ev.title}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
-                <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                  <span
-                    className={`px-2.5 py-1 rounded-full backdrop-blur-md text-white text-[10px] font-extrabold uppercase tracking-wide ${
-                      ev.eventType === 'hackathon' || ev.domain === 'Hackathons'
-                        ? 'bg-amber-500/95'
-                        : 'bg-indigo-600/90'
-                    }`}
-                  >
-                    {ev.eventType === 'hackathon' || ev.domain === 'Hackathons' ? '🏆 Hackathon' : '📅 Event'}
-                  </span>
-                  <span className="px-2.5 py-1 rounded-full bg-slate-950/80 backdrop-blur-md text-white text-[10px] font-bold">
-                    {ev.domain}
-                  </span>
-                </div>
-                <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-emerald-600/90 backdrop-blur-md text-white text-[11px] font-bold">
-                  {ev.price === 0 ? 'FREE' : `₹${ev.price}`}
-                </div>
+        {locationError && <p role="status">{t('Location was unavailable.', 'स्थान उपलब्ध नव्हते.')}</p>}
+        {status === 'loading' && <p role="status">{t('Loading opportunities…', 'संधी लोड होत आहेत…')}</p>}
+        {status === 'offline' && <p className="civic-status" role="status">{t('Showing the last saved catalog. Live filters need a connection.', 'शेवटची जतन केलेली यादी दिसत आहे. फिल्टरसाठी इंटरनेट आवश्यक आहे.')}</p>}
+        {status === 'error' && <div className="civic-status"><p role="status">{t('The catalog could not be loaded.', 'यादी लोड करता आली नाही.')}</p>
+          <button className="civic-button" onClick={() => setRefresh((value) => value + 1)}>{t('Try again', 'पुन्हा प्रयत्न करा')}</button>
+        </div>}
+        {(status === 'ready' || status === 'offline') && (visible.length ? view === 'calendar' ? <OpportunityCalendar events={visible} /> : view === 'map' && status === 'ready'
+          ? <Suspense fallback={<p role="status">{t('Loading map…', 'नकाशा लोड होत आहे…')}</p>}>
+            <EventMap events={visible} userLocation={geo} radiusKm={radiusKm} height="560px" />
+          </Suspense>
+          : <ul className={view === 'grid' && status === 'ready' ? 'civic-event-grid' : 'civic-evaluation-list'}>
+            {visible.map((event) => <li key={event._id} className={view === 'grid' && status === 'ready' ? 'civic-submission' : ''}>
+              {view === 'grid' && status === 'ready' && event.coverImage && <img className="aspect-video w-full object-cover" loading="lazy" src={resolveAssetUrl(event.coverImage)} alt="" />}
+              <div>
+                <Link className="civic-text-link" to={`/${event.eventType === 'hackathon' ? 'hackathons' : 'events'}/${event.slug || event._id}`}>{event.title}</Link>
+                <p>{dateFormat.format(new Date(event.startDate))} · {event.venueName} · {event.price ? `₹${event.price}` : t('Free', 'मोफत')}</p>
+                <p>{[event.eligibility, event.participationMode && modeLabels[event.participationMode], event.participationLanguages?.map((language) => languageNames[language] ?? language).join(', ')].filter(Boolean).join(' · ')}</p>
+                {event.accessibilityNotes && <p>{event.accessibilityNotes}</p>}
               </div>
-
-              <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                    <Calendar className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>{new Date(ev.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-                    <span>•</span>
-                    <MapPin className="w-3.5 h-3.5 text-red-500" />
-                    <span className="truncate">{ev.venueName}</span>
-                  </div>
-
-                  <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 line-clamp-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                    {ev.title}
-                  </h3>
-
-                  <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                    {ev.description}
-                  </p>
-
-                  {(ev.eventType === 'hackathon' || ev.hackathonDetails?.prizePool) && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {ev.hackathonDetails?.prizePool && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
-                          <Trophy className="w-3 h-3" /> {ev.hackathonDetails.prizePool}
-                        </span>
-                      )}
-                      {ev.hackathonDetails?.teamSizeMax && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">
-                          <Users className="w-3 h-3" /> {ev.hackathonDetails.teamSizeMin || 1}–{ev.hackathonDetails.teamSizeMax} members
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                  <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    <span className={ev.remainingSeats <= 5 ? 'text-red-500 font-bold' : 'text-emerald-600 dark:text-emerald-400 font-bold'}>
-                      {ev.remainingSeats} seats
-                    </span>{' '}
-                    remaining
-                  </div>
-
-                  <Link
-                    to={`/events/${ev.slug}`}
-                    className="px-3.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-600 text-indigo-600 dark:text-indigo-300 hover:text-white text-xs font-bold transition-all"
-                  >
-                    Details & Register
-                  </Link>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        /* List View */
-        <div className="space-y-4">
-          {events.map((ev) => (
-            <div
-              key={ev._id}
-              className="flex flex-col sm:flex-row items-center gap-5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 transition-all shadow-sm"
-            >
-              <img
-                src={ev.coverImage}
-                alt={ev.title}
-                className="w-full sm:w-48 h-32 rounded-xl object-cover shrink-0"
-              />
-              <div className="flex-1 space-y-2 text-left w-full">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase">
-                    {ev.domain}
-                  </span>
-                  <span className="text-slate-300 dark:text-slate-700">•</span>
-                  <span className="text-xs text-slate-500">{new Date(ev.startDate).toDateString()}</span>
-                </div>
-                <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">{ev.title}</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">📍 {ev.venueName} — {ev.address}</p>
-                <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                  {ev.remainingSeats} of {ev.capacity} spots remaining
-                </div>
-              </div>
-              <div className="shrink-0 w-full sm:w-auto text-right">
-                <Link
-                  to={`/events/${ev.slug}`}
-                  className="w-full sm:w-auto inline-block text-center px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition-all"
-                >
-                  View Event
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+              <button className="civic-button" type="button" onClick={() => saveOpportunity(event._id)} aria-pressed={saved.includes(event._id)}>
+                {saved.includes(event._id) ? t('Remove saved', 'जतनातून काढा') : t('Save', 'जतन करा')}
+              </button>
+            </li>)}
+          </ul>
+          : <p className="civic-status">{t('No matching opportunities.', 'जुळणाऱ्या संधी आढळल्या नाहीत.')}</p>)}
+      </section>
     </div>
-  );
-};
+  </div>;
+}

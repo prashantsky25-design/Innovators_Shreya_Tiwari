@@ -1,22 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
-import { api } from '../../services/api.js';
-import { MapPinPicker } from '../../components/MapPinPicker.js';
-import {
-  Calendar,
-  Clock,
-  MapPin,
-  Tag,
-  DollarSign,
-  Award,
-  Image as ImageIcon,
-  Check,
-  ChevronRight,
-  ChevronLeft,
-  Sparkles,
-  ArrowLeft,
-  Edit3,
-} from 'lucide-react';
+import { api, resolveAssetUrl } from '../../services/api.js';
+import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, MapPin, Plus, Trophy } from 'lucide-react';
+import './event-editor.css';
+
+const MapPinPicker = lazy(() => import('../../components/MapPinPicker.js').then((module) => ({ default: module.MapPinPicker })));
 
 const DOMAIN_OPTIONS = [
   'AI/ML',
@@ -48,8 +36,26 @@ const formatToDatetimeLocal = (isoString?: string) => {
   return `${YYYY}-${MM}-${DD}T${hh}:${mm}`;
 };
 
-export const CreateEditEventPage: React.FC = () => {
+const STEPS = ['Details', 'Schedule', 'Location', 'Registration'] as const;
+const SPONSOR_TIERS = ['Title', 'Gold', 'Silver', 'Partner'];
+type Sponsor = { editorId: string; name: string; tier: string; logoUrl: string };
+
+function imageAddress(input: string) {
+  try {
+    const url = new URL(input);
+    if (url.hostname === 'www.google.com' || url.hostname === 'google.com') {
+      return url.searchParams.get('imgurl') || url.searchParams.get('url') || input;
+    }
+  } catch { /* Let organizers finish pasting the address. */ }
+  return input;
+}
+
+export function CreateEditEventPage() {
   const { id } = useParams<{ id?: string }>();
+  return <EventEditor key={id ?? 'create'} id={id} />;
+}
+
+function EventEditor({ id }: { id?: string }) {
   const isEditMode = Boolean(id);
   const navigate = useNavigate();
 
@@ -57,36 +63,40 @@ export const CreateEditEventPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(isEditMode);
   const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [furthestStep, setFurthestStep] = useState(1);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
 
   // Form States
   const [eventType, setEventType] = useState<'event' | 'hackathon'>('event');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [domain, setDomain] = useState('AI/ML');
-  const [tags, setTags] = useState('Tech, Innovation');
-  const [coverImage, setCoverImage] = useState(
-    'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1200&q=80'
-  );
+  const [domain, setDomain] = useState('');
+  const [tags, setTags] = useState('');
+  const [coverImage, setCoverImage] = useState('');
   const [eligibility, setEligibility] = useState('Open to All');
+  const [participationMode, setParticipationMode] = useState('');
+  const [participationLanguages, setParticipationLanguages] = useState<string[]>([]);
+  const [accessibilityNotes, setAccessibilityNotes] = useState('');
 
   // Hackathon & Sponsor States
-  const [prizePool, setPrizePool] = useState('₹1,00,000 + Cloud Credits');
+  const [prizePool, setPrizePool] = useState('');
   const [teamSizeMin, setTeamSizeMin] = useState('1');
   const [teamSizeMax, setTeamSizeMax] = useState('4');
-  const [tracksInput, setTracksInput] = useState('AI Agents, FinTech, Open Innovation');
-  const [judgingInput, setJudgingInput] = useState('Innovation, Technical Execution, Real-World Impact, Live Demo');
-  const [sponsors, setSponsors] = useState<Array<{ name: string; tier: string; logoUrl: string }>>([]);
+  const [tracksInput, setTracksInput] = useState('');
+  const [judgingInput, setJudgingInput] = useState('');
+  const [sponsors, setSponsors] = useState<Sponsor[]>([]);
 
   // Step 2
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [registrationDeadline, setRegistrationDeadline] = useState('');
-  const [timezone, setTimezone] = useState('Asia/Kolkata');
+  const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata');
 
   // Step 3 (Venue & Map)
-  const [venueName, setVenueName] = useState('Innovators Hub');
-  const [address, setAddress] = useState('Sector 62, Noida, NCR, India');
+  const [venueName, setVenueName] = useState('');
+  const [address, setAddress] = useState('');
+  const [showMap, setShowMap] = useState(false);
   const [coords, setCoords] = useState<{ lat: number; lng: number }>({
     lat: 28.628,
     lng: 77.3621,
@@ -95,7 +105,7 @@ export const CreateEditEventPage: React.FC = () => {
   // Step 4 (Capacity & Pricing)
   const [capacity, setCapacity] = useState('100');
   const [price, setPrice] = useState('0');
-  const [instructions, setInstructions] = useState('Bring your student/gov ID and laptop.');
+  const [instructions, setInstructions] = useState('');
 
   // Step 5 (Settings)
   const [certificateEnabled, setCertificateEnabled] = useState(true);
@@ -105,11 +115,12 @@ export const CreateEditEventPage: React.FC = () => {
   useEffect(() => {
     if (!id) return;
 
+    let active = true;
     const loadEventData = async () => {
       setFetching(true);
-      setError('');
       try {
         const res = await api.getEvent(id);
+        if (!active) return;
         if (res.success && res.event) {
           const ev = res.event;
           setEventType(ev.eventType === 'hackathon' || ev.domain === 'Hackathons' ? 'hackathon' : 'event');
@@ -119,7 +130,10 @@ export const CreateEditEventPage: React.FC = () => {
           setTags(Array.isArray(ev.tags) ? ev.tags.join(', ') : '');
           setCoverImage(ev.coverImage || '');
           setEligibility(ev.eligibility || 'Open to All');
-          if (Array.isArray(ev.sponsors)) setSponsors(ev.sponsors);
+          setParticipationMode(ev.participationMode || '');
+          setParticipationLanguages(ev.participationLanguages || []);
+          setAccessibilityNotes(ev.accessibilityNotes || '');
+          if (Array.isArray(ev.sponsors)) setSponsors(ev.sponsors.map(({ name, tier, logoUrl }: Sponsor) => ({ editorId: crypto.randomUUID(), name, tier: tier || 'Partner', logoUrl: logoUrl || '' })));
           if (ev.hackathonDetails) {
             setPrizePool(ev.hackathonDetails.prizePool || '');
             setTeamSizeMin(String(ev.hackathonDetails.teamSizeMin || 1));
@@ -148,743 +162,404 @@ export const CreateEditEventPage: React.FC = () => {
           setCertificateEnabled(ev.certificateEnabled !== false);
           setGalleryEnabled(ev.galleryEnabled !== false);
         } else {
-          setError('Event not found or access denied.');
+          setLoadError('This event could not be loaded.');
         }
       } catch (err: any) {
-        setError(err.message || 'Failed to load event data');
+        if (active) setLoadError(err.message || 'This event could not be loaded.');
       } finally {
-        setFetching(false);
+        if (active) setFetching(false);
       }
     };
 
-    loadEventData();
+    void loadEventData();
+    return () => { active = false; };
   }, [id]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  function changeStep(step: number) {
+    setError('');
+    setCurrentStep(step);
+    setFurthestStep((previous) => Math.max(previous, step));
+    requestAnimationFrame(() => stepHeading.current?.focus());
+  }
+
+  function validateStep(step: number) {
+    if (step === 1) {
+      if (!title.trim() || !domain || !description.trim()) return 'Enter a name, category and description.';
+      if (eventType === 'hackathon' && (
+        !Number.isInteger(Number(teamSizeMin)) || !Number.isInteger(Number(teamSizeMax)) ||
+        Number(teamSizeMin) < 1 || Number(teamSizeMax) < Number(teamSizeMin)
+      )) return 'Enter a valid team size range.';
+    }
+    if (step === 2) {
+      if (!startDate || !endDate) return 'Enter the start and end times.';
+      if (endDate <= startDate) return 'The event must end after it starts.';
+      if (registrationDeadline && registrationDeadline > endDate) return 'Registration must close by the end of the event.';
+      try {
+        new Intl.DateTimeFormat('en', { timeZone: timezone.trim() });
+      } catch {
+        return 'Enter a time zone such as Asia/Kolkata.';
+      }
+    }
+    if (step === 3 && (!venueName.trim() || !address.trim())) return 'Enter the venue and address or joining details.';
+    if (step === 4 && (!Number.isInteger(Number(capacity)) || Number(capacity) < 1 || Number(price) < 0)) {
+      return 'Enter at least one seat and a ticket price of zero or more.';
+    }
+    return '';
+  }
+
+  function updateSponsor(editorId: string, changes: Partial<Sponsor>) {
+    setSponsors((previous) => previous.map((sponsor) => sponsor.editorId === editorId ? { ...sponsor, ...changes } : sponsor));
+  }
+
+  function readImage(file: File | undefined, save: (url: string) => void) {
+    if (!file) return;
+    if (!file.type.startsWith('image/') || file.size > 2 * 1024 * 1024) {
+      setError('Choose an image no larger than 2 MB.');
+      return;
+    }
+    setError('');
+    const reader = new FileReader();
+    reader.onload = () => save(String(reader.result));
+    reader.onerror = () => setError('The image could not be read.');
+    reader.readAsDataURL(file);
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loading) return;
+    const last = currentStep === STEPS.length;
+    for (let step = 1; step <= currentStep; step += 1) {
+      const problem = validateStep(step);
+      if (problem) {
+        if (step !== currentStep) changeStep(step);
+        setError(problem);
+        return;
+      }
+    }
+    if (!last) {
+      changeStep(currentStep + 1);
+      return;
+    }
     setLoading(true);
     setError('');
 
-    const payload: any = {
+    const payload = {
       eventType,
-      title,
-      description,
-      domain: eventType === 'hackathon' && domain !== 'Hackathons' ? domain : domain,
-      tags: tags.split(',').map((t) => t.trim()),
+      title: title.trim(),
+      description: description.trim(),
+      domain,
+      tags: tags.split(',').map((tag) => tag.trim()).filter(Boolean),
       coverImage,
       eligibility,
-      startDate,
-      endDate,
-      registrationDeadline: registrationDeadline || startDate,
-      timezone,
-      venueName,
-      address,
+      participationMode,
+      participationLanguages,
+      accessibilityNotes,
+      startDate: new Date(startDate).toISOString(),
+      endDate: new Date(endDate).toISOString(),
+      registrationDeadline: new Date(registrationDeadline || startDate).toISOString(),
+      timezone: timezone.trim(),
+      venueName: venueName.trim(),
+      address: address.trim(),
       latitude: coords.lat,
       longitude: coords.lng,
-      capacity: parseInt(capacity, 10),
-      price: parseFloat(price) || 0,
+      capacity: Number(capacity),
+      price: Number(price),
       instructions,
       certificateEnabled,
       galleryEnabled,
-      sponsors: sponsors.filter((s) => s.name.trim()),
-      status: 'published',
+      sponsors: sponsors.filter((sponsor) => sponsor.name.trim()).map(({ name, tier, logoUrl }) => ({ name: name.trim(), tier, logoUrl })),
+      ...(eventType === 'hackathon' && {
+        hackathonDetails: {
+          prizePool,
+          teamSizeMin: Number(teamSizeMin),
+          teamSizeMax: Number(teamSizeMax),
+          tracks: tracksInput.split(',').map((track) => track.trim()).filter(Boolean),
+          judgingCriteria: judgingInput.split(',').map((criterion) => criterion.trim()).filter(Boolean),
+        },
+      }),
     };
 
-    if (eventType === 'hackathon') {
-      payload.hackathonDetails = {
-        prizePool,
-        teamSizeMin: parseInt(teamSizeMin, 10) || 1,
-        teamSizeMax: parseInt(teamSizeMax, 10) || 4,
-        tracks: tracksInput.split(',').map((t) => t.trim()).filter(Boolean),
-        judgingCriteria: judgingInput.split(',').map((t) => t.trim()).filter(Boolean),
-      };
-    }
-
     try {
-      if (isEditMode && id) {
-        const res = await api.updateEvent(id, payload);
-        if (res.success) {
-          setSuccessMsg('Event updated successfully!');
-          setTimeout(() => {
-            navigate('/organizer/dashboard');
-          }, 1200);
-        }
-      } else {
-        const res = await api.createEvent(payload);
-        if (res.success) {
-          navigate('/organizer/dashboard');
-        }
-      }
-    } catch (err: any) {
-      setError(err.message || 'Failed to save event');
+      const result = id ? await api.updateEvent(id, payload) : await api.createEvent({ ...payload, status: 'published' });
+      if (!result.success) throw new Error('The event could not be saved.');
+      navigate('/organizer/dashboard');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'The event could not be saved.');
     } finally {
       setLoading(false);
     }
-  };
-
-  if (fetching) {
-    return (
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16 space-y-6 animate-pulse">
-        <div className="h-10 bg-slate-200 dark:bg-slate-800 rounded-xl w-1/3" />
-        <div className="h-64 bg-slate-200 dark:bg-slate-800 rounded-3xl" />
-      </div>
-    );
   }
 
+  const eventLabel = eventType === 'hackathon' ? 'hackathon' : 'event';
+  const coverPreview = resolveAssetUrl(coverImage);
+  const day = startDate ? new Date(startDate).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      <Link
-        to="/organizer/dashboard"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-indigo-600 transition-colors"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        Back to Dashboard
-      </Link>
-
-      <div className="space-y-1">
-        <div className="flex items-center gap-2">
-          {isEditMode ? (
-            <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
-              <Edit3 className="w-5 h-5" />
-            </div>
-          ) : (
-            <div className="p-2 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
-              <Sparkles className="w-5 h-5" />
-            </div>
-          )}
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            {isEditMode ? 'Edit Hyperlocal Event' : 'Create New Hyperlocal Event'}
-          </h1>
-        </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          {isEditMode
-            ? 'Update event details, venue location pin, capacity, and settings.'
-            : 'Publish your event with map markers, automated QR tickets, and verified certificates.'}
-        </p>
-      </div>
-
-      {/* Mobile Step Indicator */}
-      <div className="sm:hidden p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
-        <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
-          <span>Step {currentStep} of 4</span>
-          <span className="text-indigo-600 dark:text-indigo-400">
-            {currentStep === 1 && '1. Basic Info'}
-            {currentStep === 2 && '2. Dates & Deadlines'}
-            {currentStep === 3 && '3. Venue & Pin'}
-            {currentStep === 4 && '4. Capacity & Launch'}
-          </span>
-        </div>
-        <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-          <div
-            className="h-full bg-indigo-600 rounded-full transition-all duration-300"
-            style={{ width: `${(currentStep / 4) * 100}%` }}
-          />
-        </div>
-      </div>
-
-      {/* Desktop / Tablet Multi-step Progress Bar */}
-      <div className="hidden sm:grid sm:grid-cols-4 gap-2 text-center text-xs font-bold">
-        <button
-          type="button"
-          onClick={() => setCurrentStep(1)}
-          className={`p-3 rounded-xl border transition-all text-left sm:text-center ${
-            currentStep === 1
-              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-              : currentStep > 1
-              ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-transparent'
-          }`}
-        >
-          1. Basic Info
-        </button>
-        <button
-          type="button"
-          onClick={() => setCurrentStep(2)}
-          className={`p-3 rounded-xl border transition-all text-left sm:text-center ${
-            currentStep === 2
-              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-              : currentStep > 2
-              ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-transparent'
-          }`}
-        >
-          2. Dates & Deadlines
-        </button>
-        <button
-          type="button"
-          onClick={() => setCurrentStep(3)}
-          className={`p-3 rounded-xl border transition-all text-left sm:text-center ${
-            currentStep === 3
-              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-              : currentStep > 3
-              ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-transparent'
-          }`}
-        >
-          3. Venue & Leaflet Pin
-        </button>
-        <button
-          type="button"
-          onClick={() => setCurrentStep(4)}
-          className={`p-3 rounded-xl border transition-all text-left sm:text-center ${
-            currentStep === 4
-              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-transparent'
-          }`}
-        >
-          4. Capacity & Launch
-        </button>
-      </div>
-
-      {error && (
-        <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs">
-          {error}
-        </div>
-      )}
-
-      {successMsg && (
-        <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
-          <Check className="w-4 h-4" />
-          {successMsg}
-        </div>
-      )}
-
-      {/* Step Form Container */}
-      <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl space-y-6">
-        {currentStep === 1 && (
-          <div className="space-y-4">
-            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">
-              Format, Details & Sponsors
-            </h3>
-
-            {/* Event vs Hackathon Division Selector */}
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setEventType('event')}
-                className={`p-3.5 rounded-2xl border-2 text-left transition-all ${
-                  eventType === 'event'
-                    ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40'
-                    : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'
-                }`}
-              >
-                <div className="text-xs font-extrabold text-slate-900 dark:text-white">📅 Community Event</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Workshops, summits, meetups, seminars</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEventType('hackathon');
-                  setDomain('Hackathons');
-                }}
-                className={`p-3.5 rounded-2xl border-2 text-left transition-all ${
-                  eventType === 'hackathon'
-                    ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40'
-                    : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'
-                }`}
-              >
-                <div className="text-xs font-extrabold text-slate-900 dark:text-white">🏆 Hackathon</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Teams, prize pools, tracks & judging</div>
-              </button>
-            </div>
-
-            {eventType === 'hackathon' && (
-              <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 space-y-3">
-                <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300 uppercase">
-                  Hackathon Configuration
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Prize Pool</label>
-                    <input
-                      type="text"
-                      value={prizePool}
-                      onChange={(e) => setPrizePool(e.target.value)}
-                      placeholder="e.g. ₹1,50,000"
-                      className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs dark:text-white"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Min Team Size</label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={teamSizeMin}
-                      onChange={(e) => setTeamSizeMin(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs dark:text-white"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Max Team Size</label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={teamSizeMax}
-                      onChange={(e) => setTeamSizeMax(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs dark:text-white"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Tracks (comma-separated)</label>
-                  <input
-                    type="text"
-                    value={tracksInput}
-                    onChange={(e) => setTracksInput(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs dark:text-white"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">Judging Criteria (comma-separated)</label>
-                  <input
-                    type="text"
-                    value={judgingInput}
-                    onChange={(e) => setJudgingInput(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs dark:text-white"
-                  />
-                </div>
+    <div className="civic-container civic-workspace event-editor">
+      <header className="event-editor-header">
+        <Link to="/organizer/dashboard" className="civic-text-link">
+          <ArrowLeft size={16} aria-hidden="true" /> Dashboard
+        </Link>
+        <h1>{isEditMode ? `Edit ${eventLabel}` : eventType === 'hackathon' ? 'Create a hackathon' : 'Create an event'}</h1>
+      </header>
+      {fetching ? <p role="status">Loading event…</p> : loadError ? <p role="alert" className="civic-status">{loadError}</p> : (
+        <div className="event-editor-layout">
+          <aside className="event-editor-sidebar" data-review={currentStep === 4 || undefined}>
+            <nav aria-label="Event setup">
+              <ol className="event-editor-steps">
+                {STEPS.map((label, index) => {
+                  const step = index + 1;
+                  return <li key={label}><button type="button" disabled={loading || step > furthestStep}
+                    aria-current={currentStep === step ? 'step' : undefined} onClick={() => changeStep(step)}>
+                    <span className="event-editor-step-number" aria-hidden="true">
+                      {step < currentStep ? <Check size={15} /> : step}
+                    </span>
+                    {label}
+                  </button></li>;
+                })}
+              </ol>
+            </nav>
+            <section className="event-editor-summary" aria-label="Listing summary">
+              {coverPreview && <img src={coverPreview} alt="" className="event-editor-cover" />}
+              <div className="event-editor-summary-copy">
+                <p className="event-editor-meta">{eventType === 'hackathon' ? 'Hackathon' : domain || 'Community event'}</p>
+                <h2>{title.trim() || 'Untitled ' + eventLabel}</h2>
+                {day && <p><CalendarDays size={16} aria-hidden="true" />{day}</p>}
+                {venueName.trim() && <p><MapPin size={16} aria-hidden="true" />{venueName.trim()}</p>}
+                {currentStep === 4 && <p>{capacity || '0'} seats · {Number(price) > 0 ? `₹${price}` : 'Free entry'}</p>}
               </div>
-            )}
+            </section>
+          </aside>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Event Title *</label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Hyperlocal AI Hackathon 2026"
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Category Domain *</label>
-                <select
-                  value={domain}
-                  onChange={(e) => setDomain(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
-                >
-                  {DOMAIN_OPTIONS.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Eligibility</label>
-                <input
-                  type="text"
-                  value={eligibility}
-                  onChange={(e) => setEligibility(e.target.value)}
-                  placeholder="e.g. Open to All Developers"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Tags (comma-separated)</label>
-              <input
-                type="text"
-                value={tags}
-                onChange={(e) => setTags(e.target.value)}
-                placeholder="AI, Machine Learning, Python, Networking"
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
-              />
-            </div>
-
-            {/* Sponsors & Logos (used on Event Page + AI Certificate Agent) */}
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                    Sponsors & Logos (Optional)
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    Shown on the {eventType} page and automatically embedded on custom certificates.
-                  </div>
+          <form className="event-editor-form" onSubmit={handleSubmit}>
+            <header className="event-editor-section-heading">
+              <h2 ref={stepHeading} tabIndex={-1}>{STEPS[currentStep - 1]}</h2>
+              {currentStep === 1 && <p>What are you hosting?</p>}
+              {currentStep === 2 && <p>Enter times in your device’s time zone.</p>}
+              {currentStep === 4 && <p>Set the ticket price and what attendees receive.</p>}
+            </header>
+            <fieldset className="event-editor-fields" disabled={loading}>
+              <legend className="sr-only">{STEPS[currentStep - 1]} fields</legend>
+              {currentStep === 1 && <>
+                <fieldset className="event-editor-types">
+                  <legend className="sr-only">Event type</legend>
+                  {([{ value: 'event', label: 'Community event', detail: 'Workshops, talks and meetups', Icon: CalendarDays },
+                    { value: 'hackathon', label: 'Hackathon', detail: 'Team projects, tracks and judging', Icon: Trophy }] as const)
+                    .map(({ value, label, detail, Icon }) => (
+                      <label className="event-editor-type" key={value}>
+                        <input type="radio" name="event-type" value={value} checked={eventType === value} onChange={() => {
+                          setEventType(value);
+                          if (value === 'hackathon' && !domain) setDomain('Hackathons');
+                          if (value === 'event' && domain === 'Hackathons') setDomain('');
+                        }} />
+                        <Icon size={21} aria-hidden="true" />
+                        <span><strong>{label}</strong><small>{detail}</small></span>
+                      </label>
+                    ))}
+                </fieldset>
+                <div className="event-editor-pair event-editor-identity">
+                  <label className="civic-field"><span>{eventType === 'hackathon' ? 'Hackathon name' : 'Event name'}</span>
+                    <input required value={title} onChange={(event) => setTitle(event.target.value)}
+                      placeholder={eventType === 'hackathon' ? 'e.g. Campus Build Weekend' : 'e.g. Design Club Open House'} />
+                  </label>
+                  <label className="civic-field"><span>Category</span>
+                    <select required value={domain} onChange={(event) => setDomain(event.target.value)}>
+                      <option value="" disabled>Choose a category</option>
+                      {[...new Set([...DOMAIN_OPTIONS, domain].filter((item) => item && (eventType === 'hackathon' || item !== 'Hackathons')))]
+                        .map((item) => <option key={item}>{item}</option>)}
+                    </select>
+                  </label>
                 </div>
-                {sponsors.length < 4 && (
-                  <button
-                    type="button"
-                    onClick={() => setSponsors([...sponsors, { name: '', tier: 'Partner', logoUrl: '' }])}
-                    className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold"
-                  >
-                    + Add Sponsor
-                  </button>
-                )}
-              </div>
-
-              {sponsors.map((sp, idx) => (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                  <input
-                    type="text"
-                    placeholder="Sponsor Name"
-                    value={sp.name}
-                    onChange={(e) => {
-                      const next = [...sponsors];
-                      next[idx] = { ...next[idx], name: e.target.value };
-                      setSponsors(next);
-                    }}
-                    className="sm:col-span-4 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs dark:text-white"
-                  />
-                  <select
-                    value={sp.tier || 'Partner'}
-                    onChange={(e) => {
-                      const next = [...sponsors];
-                      next[idx] = { ...next[idx], tier: e.target.value };
-                      setSponsors(next);
-                    }}
-                    className="sm:col-span-2 px-2 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs dark:text-white"
-                  >
-                    <option value="Title">Title</option>
-                    <option value="Gold">Gold</option>
-                    <option value="Silver">Silver</option>
-                    <option value="Partner">Partner</option>
-                  </select>
-                  <input
-                    type="url"
-                    placeholder="Logo PNG/JPG URL"
-                    value={sp.logoUrl?.startsWith('data:') ? 'Uploaded file' : sp.logoUrl || ''}
-                    onChange={(e) => {
-                      const next = [...sponsors];
-                      next[idx] = { ...next[idx], logoUrl: e.target.value };
-                      setSponsors(next);
-                    }}
-                    className="sm:col-span-4 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs dark:text-white"
-                  />
-                  <div className="sm:col-span-2 flex items-center gap-1.5">
-                    <label className="flex-1 text-center px-2 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 text-[11px] font-bold cursor-pointer">
-                      Upload
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (!f) return;
-                          const reader = new FileReader();
-                          reader.onload = () => {
-                            const next = [...sponsors];
-                            next[idx] = { ...next[idx], logoUrl: String(reader.result || '') };
-                            setSponsors(next);
-                          };
-                          reader.readAsDataURL(f);
-                        }}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setSponsors(sponsors.filter((_, i) => i !== idx))}
-                      className="px-2 py-2 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 text-xs font-bold"
-                    >
-                      ×
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Description *</label>
-              <textarea
-                rows={4}
-                required
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Provide a comprehensive summary of the event agenda, topics, speakers, and schedule..."
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Cover Image (Paste Image URL / Google Image Link or Upload File)
-              </label>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  value={coverImage}
-                  onChange={(e) => {
-                    let val = e.target.value.trim();
-                    try {
-                      if (val.includes('google.com/imgres') || val.includes('google.com/url')) {
-                        const parsed = new URL(val);
-                        const extracted = parsed.searchParams.get('imgurl') || parsed.searchParams.get('url');
-                        if (extracted) val = extracted;
-                      }
-                    } catch {}
-                    setCoverImage(val);
-                  }}
-                  placeholder="Paste any image URL (https://... or Google 'Copy image address') or upload ->"
-                  className="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
-                />
-                <label className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-bold cursor-pointer hover:brightness-95 shrink-0">
-                  <ImageIcon className="w-4 h-4" />
-                  Upload Image
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      const reader = new FileReader();
-                      reader.onload = () => setCoverImage(String(reader.result || ''));
-                      reader.readAsDataURL(f);
-                    }}
-                  />
+                <label className="civic-field"><span>Description</span>
+                  <textarea required rows={4} value={description} onChange={(event) => setDescription(event.target.value)}
+                    placeholder="Tell attendees what they’ll do and who the event is for." />
                 </label>
-              </div>
-              {coverImage && (
-                <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 h-36">
-                  <img
-                    src={coverImage}
-                    alt="Cover preview"
-                    className="w-full h-full object-cover"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).style.opacity = '0.25';
-                    }}
-                  />
-                  <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-slate-950/75 text-white text-[10px] font-semibold">
-                    Live Cover Preview
-                  </span>
+                {eventType === 'hackathon' && (
+                  <section className="event-editor-group" aria-labelledby="hackathon-settings">
+                    <h3 id="hackathon-settings">Hackathon settings</h3>
+                    <div className="event-editor-pair">
+                      <label className="civic-field"><span>Minimum team size</span>
+                        <input type="number" required min={1} value={teamSizeMin} onChange={(event) => setTeamSizeMin(event.target.value)} />
+                      </label>
+                      <label className="civic-field"><span>Maximum team size</span>
+                        <input type="number" required min={teamSizeMin || 1} value={teamSizeMax} onChange={(event) => setTeamSizeMax(event.target.value)} />
+                      </label>
+                    </div>
+                    <label className="civic-field"><span>Prize pool (optional)</span>
+                      <input value={prizePool} onChange={(event) => setPrizePool(event.target.value)} placeholder="e.g. ₹25,000" />
+                    </label>
+                    <label className="civic-field"><span>Tracks (optional)</span>
+                      <input value={tracksInput} onChange={(event) => setTracksInput(event.target.value)} placeholder="Water Systems, Energy, Open Innovation" />
+                      <small>Separate tracks with commas. Add Open Innovation if you want a catch-all track for every round.</small>
+                    </label>
+                    <label className="civic-field"><span>Judging criteria (optional)</span>
+                      <input value={judgingInput} onChange={(event) => setJudgingInput(event.target.value)} />
+                      <small>Separate criteria with commas. Configure round rubrics in Round Builder after publishing.</small>
+                    </label>
+                  </section>
+                )}
+                <details className="event-editor-options">
+                  <summary>More options <ChevronDown size={18} aria-hidden="true" /></summary>
+                  <div className="event-editor-extras">
+                    <details>
+                      <summary>Participation and accessibility <ChevronDown size={18} aria-hidden="true" /></summary>
+                      <div className="event-editor-group">
+                        <div className="event-editor-pair">
+                          <label className="civic-field"><span>Eligibility</span>
+                            <input value={eligibility} onChange={(event) => setEligibility(event.target.value)} />
+                          </label>
+                          <label className="civic-field"><span>Participation format</span>
+                            <select value={participationMode} onChange={(event) => setParticipationMode(event.target.value)}>
+                              <option value="">Unspecified</option><option value="online">Online</option>
+                              <option value="in-person">In person</option><option value="hybrid">Hybrid</option>
+                            </select>
+                          </label>
+                        </div>
+                        <label className="civic-field"><span>Accessibility information</span>
+                          <textarea rows={2} maxLength={2000} value={accessibilityNotes} onChange={(event) => setAccessibilityNotes(event.target.value)} />
+                        </label>
+                        <fieldset>
+                          <legend>Event languages</legend>
+                          <div className="event-editor-languages">
+                            {Object.entries({ en: 'English', mr: 'मराठी', hi: 'हिन्दी', or: 'ଓଡ଼ିଆ' }).map(([code, name]) => (
+                              <label key={code}>
+                                <input type="checkbox" checked={participationLanguages.includes(code)} onChange={(event) =>
+                                  setParticipationLanguages(event.target.checked ? [...participationLanguages, code] : participationLanguages.filter((language) => language !== code))} />
+                                {name}
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                      </div>
+                    </details>
+                    <details>
+                      <summary>Cover image and tags <ChevronDown size={18} aria-hidden="true" /></summary>
+                      <div className="event-editor-group">
+                        <label className="civic-field"><span>Cover image URL</span>
+                          <input value={coverImage.startsWith('data:') ? '' : coverImage} placeholder="https://example.com/cover.jpg"
+                            onChange={(event) => setCoverImage(imageAddress(event.target.value))} />
+                        </label>
+                        <label className="civic-field"><span>Or upload a cover image</span>
+                          <input type="file" accept="image/*" onChange={(event) => readImage(event.target.files?.[0], setCoverImage)} />
+                          <small>Up to 2 MB.</small>
+                        </label>
+                        {coverImage && <div><button className="civic-button" type="button" onClick={() => setCoverImage('')}>Remove cover</button></div>}
+                        <label className="civic-field"><span>Tags</span>
+                          <input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="Design, Networking" />
+                        </label>
+                      </div>
+                    </details>
+                    <details>
+                      <summary>Sponsors <ChevronDown size={18} aria-hidden="true" /></summary>
+                      <div className="event-editor-group">
+                        {sponsors.map((sponsor) => (
+                          <section className="event-editor-sponsor" key={sponsor.editorId}>
+                            <div className="event-editor-pair">
+                              <label className="civic-field"><span>Sponsor name</span>
+                                <input value={sponsor.name} onChange={(event) => updateSponsor(sponsor.editorId, { name: event.target.value })} />
+                              </label>
+                              <label className="civic-field"><span>Tier</span>
+                                <select value={sponsor.tier} onChange={(event) => updateSponsor(sponsor.editorId, { tier: event.target.value })}>
+                                  {SPONSOR_TIERS.map((tier) => <option key={tier}>{tier}</option>)}
+                                </select>
+                              </label>
+                            </div>
+                            <label className="civic-field"><span>Logo URL</span>
+                              <input value={sponsor.logoUrl.startsWith('data:') ? '' : sponsor.logoUrl}
+                                onChange={(event) => updateSponsor(sponsor.editorId, { logoUrl: event.target.value })} />
+                            </label>
+                            <label className="civic-field"><span>Or upload a logo</span>
+                              <input type="file" accept="image/png,image/jpeg" onChange={(event) =>
+                                readImage(event.target.files?.[0], (logoUrl) => updateSponsor(sponsor.editorId, { logoUrl }))} />
+                            </label>
+                            <div><button className="civic-button" type="button"
+                              onClick={() => setSponsors((previous) => previous.filter((item) => item.editorId !== sponsor.editorId))}>Remove sponsor</button></div>
+                          </section>
+                        ))}
+                        {sponsors.length < 4 && <div><button className="civic-button" type="button" onClick={() =>
+                          setSponsors((previous) => [...previous, { editorId: crypto.randomUUID(), name: '', tier: 'Partner', logoUrl: '' }])}>
+                          <Plus size={16} aria-hidden="true" /> Add sponsor
+                        </button></div>}
+                      </div>
+                    </details>
+                  </div>
+                </details>
+              </>}
+
+              {currentStep === 2 && <>
+                <div className="event-editor-pair">
+                  <label className="civic-field"><span>Starts</span>
+                    <input type="datetime-local" required value={startDate} onChange={(event) => setStartDate(event.target.value)} />
+                  </label>
+                  <label className="civic-field"><span>Ends</span>
+                    <input type="datetime-local" required min={startDate || undefined} value={endDate} onChange={(event) => setEndDate(event.target.value)} />
+                  </label>
                 </div>
-              )}
-            </div>
-          </div>
-        )}
+                <label className="civic-field"><span>Registration closes (optional)</span>
+                  <input type="datetime-local" max={endDate || undefined} value={registrationDeadline} onChange={(event) => setRegistrationDeadline(event.target.value)} />
+                  <small>Defaults to the start of the event.</small>
+                </label>
+                <label className="civic-field"><span>Event time zone</span>
+                  <input required value={timezone} onChange={(event) => setTimezone(event.target.value)} placeholder="Asia/Kolkata" />
+                </label>
+              </>}
 
-        {currentStep === 2 && (
-          <div className="space-y-4">
-            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Date, Time & Timezone</h3>
+              {currentStep === 3 && <>
+                <label className="civic-field"><span>{participationMode === 'online' ? 'Online venue' : 'Venue name'}</span>
+                  <input required value={venueName} onChange={(event) => setVenueName(event.target.value)}
+                    placeholder={participationMode === 'online' ? 'e.g. Zoom' : 'e.g. Main Campus Auditorium'} />
+                </label>
+                <label className="civic-field"><span>{participationMode === 'online' ? 'Joining details' : 'Address'}</span>
+                  <input required value={address} onChange={(event) => setAddress(event.target.value)} />
+                </label>
+                {participationMode !== 'online' && (
+                  <details className="event-editor-location" open={showMap} onToggle={(event) => setShowMap(event.currentTarget.open)}>
+                    <summary>Set the venue pin <ChevronDown size={18} aria-hidden="true" /></summary>
+                    <div className="event-editor-group">
+                      {showMap && <Suspense fallback={<p role="status">Loading map…</p>}>
+                        <MapPinPicker lat={coords.lat} lng={coords.lng} onChange={setCoords} height="260px" />
+                      </Suspense>}
+                    </div>
+                  </details>
+                )}
+              </>}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Start Date & Time *</label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 dark:text-white"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">End Date & Time *</label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 dark:text-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Registration Deadline</label>
-                <input
-                  type="datetime-local"
-                  value={registrationDeadline}
-                  onChange={(e) => setRegistrationDeadline(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 dark:text-white"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Timezone</label>
-                <input
-                  type="text"
-                  value={timezone}
-                  onChange={(e) => setTimezone(e.target.value)}
-                  placeholder="Asia/Kolkata"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 dark:text-white"
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {currentStep === 3 && (
-          <div className="space-y-4">
-            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Venue & OpenStreetMap Coordinates</h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Venue Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={venueName}
-                  onChange={(e) => setVenueName(e.target.value)}
-                  placeholder="e.g. Auditorium Alpha, Connaught Place"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 dark:text-white"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Full Address *</label>
-                <input
-                  type="text"
-                  required
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Street, Sector, City, State"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 dark:text-white"
-                />
-              </div>
-            </div>
-
-            {/* Interactive Leaflet Pin Picker */}
-            <MapPinPicker
-              lat={coords.lat}
-              lng={coords.lng}
-              onChange={(c) => setCoords(c)}
-              height="280px"
-            />
-          </div>
-        )}
-
-        {currentStep === 4 && (
-          <div className="space-y-4">
-            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Capacity, Fees & Features</h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Attendee Capacity *</label>
-                <input
-                  type="number"
-                  required
-                  min="1"
-                  value={capacity}
-                  onChange={(e) => setCapacity(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 dark:text-white"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Ticket Price (₹ 0 = Free)</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 dark:text-white"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Special Instructions</label>
-              <input
-                type="text"
-                value={instructions}
-                onChange={(e) => setInstructions(e.target.value)}
-                placeholder="What to bring, dress code, parking details"
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 dark:text-white"
-              />
-            </div>
-
-            {/* Feature Toggles */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    Automated PDF Certificates
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    Auto-generate verified certificate for attendees upon on-site check-in
-                  </div>
+              {currentStep === 4 && <>
+                <div className="event-editor-pair">
+                  <label className="civic-field"><span>Available seats</span>
+                    <input type="number" min={1} required value={capacity} onChange={(event) => setCapacity(event.target.value)} />
+                  </label>
+                  <label className="civic-field"><span>Ticket price (₹)</span>
+                    <input type="number" min={0} step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} />
+                    <small>Enter 0 for free entry.</small>
+                  </label>
                 </div>
-                <input
-                  type="checkbox"
-                  checked={certificateEnabled}
-                  onChange={(e) => setCertificateEnabled(e.target.checked)}
-                  className="w-5 h-5 accent-indigo-600 rounded cursor-pointer"
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    Website Photo Gallery
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    Enable high-resolution event photo album on the website for attendees
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={galleryEnabled}
-                  onChange={(e) => setGalleryEnabled(e.target.checked)}
-                  className="w-5 h-5 accent-indigo-600 rounded cursor-pointer"
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Step Navigation Controls */}
-        <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
-          {currentStep > 1 ? (
-            <button
-              type="button"
-              onClick={() => setCurrentStep((prev) => prev - 1)}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              Previous
-            </button>
-          ) : (
-            <div />
-          )}
-
-          {currentStep < 4 ? (
-            <button
-              type="button"
-              onClick={() => {
-                if (currentStep === 1 && (!title || !description)) {
-                  setError('Please fill in the title and description.');
-                  return;
-                }
-                if (currentStep === 2 && (!startDate || !endDate)) {
-                  setError('Please select start and end dates.');
-                  return;
-                }
-                setError('');
-                setCurrentStep((prev) => prev + 1);
-              }}
-              className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md transition-all"
-            >
-              Next Step
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={loading}
-              className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all flex items-center gap-1.5"
-            >
-              <Check className="w-4 h-4" />
-              {loading
-                ? isEditMode
-                  ? 'Saving Changes...'
-                  : 'Publishing Event...'
-                : isEditMode
-                ? 'Save Event Changes'
-                : 'Publish Event Now'}
-            </button>
-          )}
+                <label className="civic-field"><span>Instructions for attendees (optional)</span>
+                  <textarea rows={3} value={instructions} onChange={(event) => setInstructions(event.target.value)} />
+                </label>
+                <label className="event-editor-check">
+                  <input type="checkbox" checked={certificateEnabled} onChange={(event) => setCertificateEnabled(event.target.checked)} />
+                  <span><strong>Attendance certificates</strong><small>Issue a verifiable certificate after check-in.</small></span>
+                </label>
+                <label className="event-editor-check">
+                  <input type="checkbox" checked={galleryEnabled} onChange={(event) => setGalleryEnabled(event.target.checked)} />
+                  <span><strong>Photo gallery</strong><small>Show a gallery link on the event page.</small></span>
+                </label>
+              </>}
+            </fieldset>
+            {error && <p className="event-editor-error" role="alert">{error}</p>}
+            <footer className="event-editor-actions">
+              {currentStep > 1 ? <button className="civic-button" type="button" disabled={loading} onClick={() => changeStep(currentStep - 1)}>
+                <ArrowLeft size={16} aria-hidden="true" /> Back
+              </button> : <Link className="civic-text-link" to="/organizer/dashboard">Cancel</Link>}
+              <button className="civic-button civic-button-primary" type="submit" disabled={loading}>
+                {currentStep < STEPS.length ? <>Continue <ArrowRight size={16} aria-hidden="true" /></> :
+                  loading ? 'Saving…' : isEditMode ? 'Save changes' : `Publish ${eventLabel}`}
+              </button>
+            </footer>
+          </form>
         </div>
-      </div>
+      )}
     </div>
   );
-};
+}

@@ -1,15 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { EventItem } from '../types/index.js';
-import { Link } from 'react-router-dom';
-import L from 'leaflet';
-
-// Fix standard Leaflet default marker icon paths in bundlers
-delete (L.Icon.Default.prototype as any)._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-});
+import L from '../services/mapAssets.js';
 
 // Custom styled SVG pin for EventSphere
 const createCustomPin = (color: string) => {
@@ -43,6 +34,12 @@ export const EventMap: React.FC<EventMapProps> = ({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
 
+  useEffect(() => () => {
+    mapInstanceRef.current?.remove();
+    mapInstanceRef.current = null;
+    markersLayerRef.current = null;
+  }, []);
+
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
@@ -72,7 +69,7 @@ export const EventMap: React.FC<EventMapProps> = ({
     if (userLocation) {
       const userMarker = L.circleMarker(userLocation, {
         radius: 8,
-        fillColor: '#0ea5e9',
+        fillColor: 'var(--primary)',
         color: '#ffffff',
         weight: 2,
         fillOpacity: 1,
@@ -83,8 +80,8 @@ export const EventMap: React.FC<EventMapProps> = ({
       if (radiusKm) {
         const radiusCircle = L.circle(userLocation, {
           radius: radiusKm * 1000,
-          color: '#6366f1',
-          fillColor: '#818cf8',
+          color: 'var(--info)',
+          fillColor: 'var(--info)',
           fillOpacity: 0.1,
           weight: 1,
           dashArray: '4 4',
@@ -102,26 +99,23 @@ export const EventMap: React.FC<EventMapProps> = ({
           const latLng: [number, number] = [lat, lng];
 
           const marker = L.marker(latLng, {
-            icon: createCustomPin(ev.domain === 'AI/ML' ? '#6366f1' : ev.domain === 'Hackathons' ? '#f59e0b' : '#10b981'),
+            icon: createCustomPin(ev.domain === 'AI/ML' ? 'var(--info)' : ev.domain === 'Hackathons' ? '#f59e0b' : '#10b981'),
           });
 
           const popupContent = document.createElement('div');
-          popupContent.className = 'p-1';
-          popupContent.innerHTML = `
-            <div style="font-family: inherit; width: 220px;">
-              <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #6366f1;">${ev.domain}</span>
-              <h4 style="font-size: 13px; font-weight: 700; margin: 2px 0 4px; color: #0f172a; line-height: 1.3;">${ev.title}</h4>
-              <p style="font-size: 11px; color: #64748b; margin: 0 0 6px;">📍 ${ev.venueName}</p>
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
-                <span style="font-size: 11px; font-weight: 600; color: ${ev.remainingSeats <= 5 ? '#ef4444' : '#10b981'};">
-                  ${ev.remainingSeats} spots left
-                </span>
-                <a href="/events/${ev.slug}" style="font-size: 11px; background: #4f46e5; color: white; padding: 4px 10px; border-radius: 6px; text-decoration: none; font-weight: 600;">
-                  View Event
-                </a>
-              </div>
-            </div>
-          `;
+          popupContent.className = 'p-1 min-w-48';
+          const category = document.createElement('small');
+          category.textContent = ev.domain;
+          const title = document.createElement('h4');
+          title.className = 'font-bold text-sm';
+          title.textContent = ev.title;
+          const venue = document.createElement('p');
+          venue.textContent = ev.venueName;
+          const details = document.createElement('a');
+          details.href = `/${ev.eventType === 'hackathon' ? 'hackathons' : 'events'}/${encodeURIComponent(ev.slug || ev._id)}`;
+          details.textContent = ev.title;
+          details.setAttribute('aria-label', `View ${ev.title}`);
+          popupContent.append(category, title, venue, details);
 
           marker.bindPopup(popupContent);
           markersLayer.addLayer(marker);
@@ -136,7 +130,7 @@ export const EventMap: React.FC<EventMapProps> = ({
   }, [events, userLocation, radiusKm]);
 
   return (
-    <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-sm">
+    <div className="relative rounded overflow-hidden border border-slate-200 dark:border-slate-800">
       <div ref={mapContainerRef} style={{ height, width: '100%' }} />
     </div>
   );

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import L from 'leaflet';
+import type { Map, Marker } from 'leaflet';
+import L from '../services/mapAssets.js';
 
 interface MapPinPickerProps {
   lat: number;
@@ -15,8 +16,8 @@ export const MapPinPicker: React.FC<MapPinPickerProps> = ({
   height = '300px',
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const markerRef = useRef<L.Marker | null>(null);
+  const mapRef = useRef<Map | null>(null);
+  const markerRef = useRef<Marker | null>(null);
 
   useEffect(() => {
     if (!mapContainerRef.current) return;
@@ -45,6 +46,11 @@ export const MapPinPicker: React.FC<MapPinPickerProps> = ({
 
       mapRef.current = map;
       markerRef.current = marker;
+      return () => {
+        map.remove();
+        mapRef.current = null;
+        markerRef.current = null;
+      };
     }
   }, []);
 
@@ -63,7 +69,7 @@ export const MapPinPicker: React.FC<MapPinPickerProps> = ({
           {lat.toFixed(4)}, {lng.toFixed(4)}
         </span>
       </div>
-      <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800">
+      <div className="rounded overflow-hidden border border-slate-200 dark:border-slate-800">
         <div ref={mapContainerRef} style={{ height, width: '100%' }} />
       </div>
     </div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api.js';
-import { Award, Trophy, Medal, Coins, Calendar, ShieldCheck, Sparkles } from 'lucide-react';
+import { Coins, Calendar } from 'lucide-react';
 
 export const LeaderboardPage: React.FC = () => {
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
@@ -23,37 +23,21 @@ export const LeaderboardPage: React.FC = () => {
   }, []);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      {/* Header */}
-      <div className="text-center space-y-2">
-        <div className="inline-flex p-3 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 mb-1">
-          <Trophy className="w-8 h-8" />
-        </div>
-        <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-          Community Engagement Leaderboard
-        </h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-          Celebrating our most active participants. Ranked strictly through verified event attendance and completed milestones.
-        </p>
-      </div>
-
-      {/* Opt-in Privacy Banner */}
-      <div className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 justify-center">
-        <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-        <span>Privacy-conscious: Only participants with leaderboard display enabled are ranked.</span>
-      </div>
-
+    <div className="civic-container civic-workspace max-w-4xl">
+      <header className="page-heading">
+        <div><h1>Leaderboard</h1><p>Participants who opt in are ranked by EventCoins earned.</p></div>
+      </header>
       {/* Leaderboard Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-800 overflow-hidden">
         {loading ? (
-          <div className="p-8 space-y-4 animate-pulse">
+          <div className="p-8 space-y-4">
             {[1, 2, 3, 4, 5].map((n) => (
-              <div key={n} className="h-12 bg-slate-100 dark:bg-slate-800 rounded-xl" />
+              <div key={n} className="h-12 bg-slate-100 dark:bg-slate-800 rounded" />
             ))}
           </div>
         ) : leaderboard.length === 0 ? (
           <div className="text-center py-12 text-sm text-slate-500">
-            No participants ranked yet. Attend verified events to earn EventCoins!
+            No participants are ranked yet.
           </div>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -69,10 +53,7 @@ export const LeaderboardPage: React.FC = () => {
                 {/* Rank & User Info */}
                 <div className="flex items-center gap-4">
                   <div className="w-8 text-center font-extrabold text-base">
-                    {item.rank === 1 && <Medal className="w-6 h-6 text-amber-500 mx-auto" />}
-                    {item.rank === 2 && <Medal className="w-6 h-6 text-slate-400 mx-auto" />}
-                    {item.rank === 3 && <Medal className="w-6 h-6 text-amber-700 mx-auto" />}
-                    {item.rank > 3 && <span className="text-slate-400">#{item.rank}</span>}
+                    {item.rank}
                   </div>
 
                   <div className="flex items-center gap-3">
@@ -93,7 +74,7 @@ export const LeaderboardPage: React.FC = () => {
                         )}
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-[130px] xs:max-w-[180px] sm:max-w-none">
-                        {item.organization || 'Independent Builder'}
+                        {item.organization}
                       </div>
                     </div>
                   </div>
