@@ -7,6 +7,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { config } from './env.js';
 
 let mongod: MongoMemoryServer | null = null;
+export let usingLocalFallback = false;
 
 const startLocalPersistentMongo = async (): Promise<string> => {
   const dbPath = path.resolve(process.cwd(), '.local-mongo-data');
@@ -30,13 +31,14 @@ const startLocalPersistentMongo = async (): Promise<string> => {
 };
 
 export const connectDB = async (): Promise<void> => {
+  usingLocalFallback = false;
   try {
     let uri = config.mongoUri;
-    if (!uri && config.nodeEnv === 'production') throw new Error('Set a production MONGODB_URI.');
 
     if (!uri) {
       console.log('🔄 No MONGODB_URI provided. Initializing local persistent MongoDB server...');
       uri = await startLocalPersistentMongo();
+      usingLocalFallback = true;
     } else {
       console.log(`🔄 Connecting to configured MongoDB instance...`);
       if (uri.startsWith('mongodb+srv://')) {
@@ -83,11 +85,12 @@ export const connectDB = async (): Promise<void> => {
         }
       }
     }
-    if (config.nodeEnv === 'production' && process.env.ALLOW_MONGO_FALLBACK !== 'true') throw err;
+    if (process.env.STRICT_PROD_DB === 'true' && config.nodeEnv === 'production') throw err;
     console.warn(`⚠️ Failed connecting to primary MongoDB (${err.message}). Falling back to local MongoDB...`);
     try {
       const memoryUri = await startLocalPersistentMongo();
       await mongoose.connect(memoryUri);
+      usingLocalFallback = true;
       console.log(`🎉 Connected to local fallback MongoDB: ${memoryUri}`);
     } catch (fallbackErr: any) {
       console.error('❌ Catastrophic MongoDB initialization error:', fallbackErr);

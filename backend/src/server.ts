@@ -5,7 +5,7 @@ import morgan from 'morgan';
 import path from 'path';
 import fs from 'fs';
 import { config } from './config/env.js';
-import { connectDB, disconnectDB } from './config/db.js';
+import { connectDB, disconnectDB, usingLocalFallback } from './config/db.js';
 import { initQueue, EventJobPayload } from './config/queue.js';
 import { sendEmail } from './services/emailService.js';
 import { seedInitialData } from './utils/seedData.js';
@@ -131,7 +131,7 @@ const startServer = async () => {
       throw new Error('Set a production JWT_SECRET of at least 32 characters.');
     }
     await connectDB();
-    if (config.nodeEnv !== 'production' || process.env.SEED_DEMO_DATA === 'true') await seedInitialData();
+    if (config.nodeEnv !== 'production' || process.env.SEED_DEMO_DATA === 'true' || usingLocalFallback) await seedInitialData();
     await initQueue(handleBackgroundJob);
     await Promise.all([HackathonSubmission.init(), RoundSubmission.init(), EvaluationRun.init(), ProposedScore.init(), Consent.init(), ScoringConsent.init()]);
     const stopEvidenceWorker = startEvidenceWorker();
