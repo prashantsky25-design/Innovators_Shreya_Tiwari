@@ -1,3 +1,4 @@
+import { generateAiText, getAiProvider } from './aiProvider.js';
 import { IEvent, ISponsor } from '../models/Event.js';
 
 export interface CertificateDesignProposal {
@@ -149,8 +150,8 @@ export const runCertificateDesignAgent = async (params: {
       ? event.sponsors
       : [];
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  const provider = getAiProvider();
+  if (!provider) {
     return buildDeterministicCertificateDesign(event, sponsors, organizerName, customPrompt);
   }
 
@@ -178,26 +179,9 @@ Return ONLY valid JSON with these exact keys:
   "reasoning": ["step 1", "step 2", "step 3", "step 4"]
 }`;
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.4 },
-        }),
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error(`Gemini API HTTP ${response.status}`);
-    }
-
-    const data: any = await response.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) throw new Error('Empty Gemini response');
-
+    const rawText = await generateAiText(provider, {
+      prompt, json: true, timeoutMs: 90_000, maxTokens: 1600,
+    });
     const parsed = JSON.parse(rawText);
     const validFonts = ['Helvetica', 'Times-Roman', 'Courier'];
     const validBorders = ['classic', 'modern', 'minimal', 'golden', 'cyber'];
@@ -220,7 +204,7 @@ Return ONLY valid JSON with these exact keys:
       sponsors,
       reasoning: Array.isArray(parsed.reasoning)
         ? parsed.reasoning
-        : ['Synthesized cohesive theme, font family, sponsor strip, and verification QR via Gemini AI Agent.'],
+        : ['Synthesized cohesive theme, font family, sponsor strip, and verification QR via Ollama.'],
       confidenceScore: 96,
       usedLlm: true,
     };
