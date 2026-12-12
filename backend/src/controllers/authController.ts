@@ -6,6 +6,7 @@ import { User } from '../models/User.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { config } from '../config/env.js';
 import { AuthRequest } from '../middleware/auth.js';
+import { verifyGoogleIdentity } from '../services/googleIdentity.js';
 import { sendEmail } from '../services/emailService.js';
 
 export const register = async (req: Request, res: Response): Promise<void> => {
@@ -156,54 +157,32 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
 /**
  * Google OAuth / One-Tap & Account Sign-In Endpoint
- * Accepts Google GIS ID Token or verified Google profile payload
+ * Authenticates an ID token from the configured Google or Firebase project.
  */
 export const googleAuth = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { credential, email, name, avatarUrl, googleId, role } = req.body;
-
-    let verifiedEmail = email;
-    let verifiedName = name;
-    let verifiedAvatar = avatarUrl;
-    let verifiedGoogleId = googleId;
-
-    // If client sent Google Identity Services credential (ID Token), verify it with Google
-    if (credential) {
-      try {
-        const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${credential}`);
-        if (response.ok) {
-          const payload: any = await response.json();
-          if (payload.email) {
-            verifiedEmail = payload.email;
-            verifiedName = payload.name || payload.given_name || payload.email.split('@')[0];
-            verifiedAvatar = payload.picture || verifiedAvatar;
-            verifiedGoogleId = payload.sub || verifiedGoogleId;
-          }
-        }
-      } catch (err) {
-        console.warn('Google tokeninfo fetch warning:', err);
-      }
-    }
-
-    if (!verifiedEmail) {
-      res.status(400).json({
-        success: false,
-        message: 'Google authentication failed: Email is required.',
-      });
+    const { credential, role } = req.body;
+    let identity: Awaited<ReturnType<typeof verifyGoogleIdentity>>;
+    try {
+      identity = await verifyGoogleIdentity(credential);
+    } catch {
+      res.status(401).json({ success: false, message: 'Verify your Google account and try again.' });
       return;
     }
-
-    const normalizedEmail = verifiedEmail.toLowerCase().trim();
-    let user = await User.findOne({
-      $or: [{ email: normalizedEmail }, ...(verifiedGoogleId ? [{ googleId: verifiedGoogleId }] : [])],
-    });
+    const { email: normalizedEmail, name: verifiedName, avatar: verifiedAvatar, googleId: verifiedGoogleId } = identity;
+    const user = await User.findOne({ email: normalizedEmail });
+    let account = user;
 
     let isNewUser = false;
 
     if (user) {
-      // User exists, link Google ID and update avatar if not present
+      const linked = user.googleId && (user.googleId === verifiedGoogleId || user.googleId === identity.firebaseUid);
+      if (!linked && (!identity.authoritative || user.role === 'admin' || user.googleId)) {
+        res.status(403).json({ success: false, message: 'Use your existing sign-in method for this account.' });
+        return;
+      }
       let updated = false;
-      if (verifiedGoogleId && !user.googleId) {
+      if (user.googleId !== verifiedGoogleId) {
         user.googleId = verifiedGoogleId;
         updated = true;
       }
@@ -218,12 +197,12 @@ export const googleAuth = async (req: Request, res: Response): Promise<void> => 
       // Create new Google-authenticated user
       isNewUser = true;
       const assignedRole = role === 'organizer' ? 'organizer' : 'participant';
-      user = await User.create({
+      account = await User.create({
         name: verifiedName || normalizedEmail.split('@')[0],
         email: normalizedEmail,
         role: assignedRole,
         authProvider: 'google',
-        googleId: verifiedGoogleId || `goog_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+        googleId: verifiedGoogleId,
         avatarUrl:
           verifiedAvatar ||
           `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(normalizedEmail)}`,
@@ -236,26 +215,26 @@ export const googleAuth = async (req: Request, res: Response): Promise<void> => 
       });
 
       await AuditLog.create({
-        actorId: user._id,
-        actorEmail: user.email,
+        actorId: account._id,
+        actorEmail: account.email,
         action: 'USER_REGISTERED_GOOGLE',
         targetType: 'User',
-        targetId: user._id.toString(),
+        targetId: account._id.toString(),
         ip: req.ip,
         userAgent: req.get('User-Agent') || '',
       });
     }
 
-    const token = jwt.sign({ id: user._id, role: user.role }, config.jwtSecret, {
+    const token = jwt.sign({ id: account._id, role: account.role }, config.jwtSecret, {
       expiresIn: config.jwtExpiresIn as any,
     });
 
     await AuditLog.create({
-      actorId: user._id,
-      actorEmail: user.email,
+      actorId: account._id,
+      actorEmail: account.email,
       action: isNewUser ? 'USER_GOOGLE_REGISTER' : 'USER_GOOGLE_LOGIN',
       targetType: 'User',
-      targetId: user._id.toString(),
+      targetId: account._id.toString(),
       ip: req.ip,
       userAgent: req.get('User-Agent') || '',
     });
@@ -265,19 +244,19 @@ export const googleAuth = async (req: Request, res: Response): Promise<void> => 
       message: isNewUser ? 'Welcome to EventSphere!' : 'Google sign-in successful',
       token,
       user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        avatarUrl: user.avatarUrl,
-        organization: user.organization,
-        interests: user.interests,
-        eventCoinsBalance: user.eventCoinsBalance,
-        totalCoinsEarned: user.totalCoinsEarned,
-        eventsAttendedCount: user.eventsAttendedCount,
-        badges: user.badges,
-        isLeaderboardOptedIn: user.isLeaderboardOptedIn,
-        authProvider: user.authProvider,
+        id: account._id,
+        name: account.name,
+        email: account.email,
+        role: account.role,
+        avatarUrl: account.avatarUrl,
+        organization: account.organization,
+        interests: account.interests,
+        eventCoinsBalance: account.eventCoinsBalance,
+        totalCoinsEarned: account.totalCoinsEarned,
+        eventsAttendedCount: account.eventsAttendedCount,
+        badges: account.badges,
+        isLeaderboardOptedIn: account.isLeaderboardOptedIn,
+        authProvider: account.authProvider,
       },
     });
   } catch (err: any) {

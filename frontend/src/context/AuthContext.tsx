@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { clearProjectDrafts, enableProjectDrafts } from '../services/projectDrafts.js';
 import { User } from '../types/index.js';
 import { api, getAuthToken, setAuthToken, removeAuthToken } from '../services/api.js';
 
@@ -50,6 +51,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err: any) {
       // Only clear auth on explicit 401/403 (keep cached user on transient server/network hiccups)
       if (err?.status === 401 || err?.status === 403) {
+        const cached = readCachedUser();
+        if (cached) void clearProjectDrafts(cached.id).catch(() => {});
         removeAuthToken();
         localStorage.removeItem(USER_STORAGE_KEY);
         setUser(null);
@@ -64,12 +67,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const login = (token: string, userData: User) => {
+    if (user && user.id !== userData.id) void clearProjectDrafts(user.id).catch(() => {});
+    enableProjectDrafts(userData.id);
     setAuthToken(token);
     localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(userData));
     setUser(userData);
   };
 
   const logout = () => {
+    if (user) void clearProjectDrafts(user.id).catch(() => {});
     removeAuthToken();
     localStorage.removeItem(USER_STORAGE_KEY);
     setUser(null);

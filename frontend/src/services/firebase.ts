@@ -1,11 +1,3 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import {
-  getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
-} from 'firebase/auth';
-import { getStorage } from 'firebase/storage';
-
 const firebaseConfig = {
   apiKey: (import.meta as any).env?.VITE_FIREBASE_API_KEY || 'AIzaSyAnJb225HkTHNJuBpWeyLnNg9hk82e-wgc',
   authDomain: (import.meta as any).env?.VITE_FIREBASE_AUTH_DOMAIN || 'elevate-1cf86.firebaseapp.com',
@@ -19,24 +11,6 @@ export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.authDomain
 );
 
-let app: any = null;
-let auth: any = null;
-let storage: any = null;
-let googleProvider: any = null;
-
-if (isFirebaseConfigured) {
-  try {
-    app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-    auth = getAuth(app);
-    storage = getStorage(app);
-    googleProvider = new GoogleAuthProvider();
-    googleProvider.setCustomParameters({ prompt: 'select_account' });
-    console.log('🔥 Firebase initialized successfully for Elevate');
-  } catch (err) {
-    console.warn('⚠️ Error initializing Firebase SDK:', err);
-  }
-}
-
 /**
  * Sign in using Firebase Google Auth Popup
  */
@@ -49,7 +23,7 @@ export const signInWithFirebaseGoogle = async (): Promise<{
   idToken?: string;
   error?: string;
 }> => {
-  if (!isFirebaseConfigured || !auth || !googleProvider) {
+  if (!isFirebaseConfigured) {
     return {
       success: false,
       error: 'Firebase is not yet configured with API keys. Using built-in demo auth.',
@@ -57,7 +31,14 @@ export const signInWithFirebaseGoogle = async (): Promise<{
   }
 
   try {
-    const result = await signInWithPopup(auth, googleProvider);
+    const [{ initializeApp, getApps, getApp }, { getAuth, GoogleAuthProvider, signInWithPopup }] = await Promise.all([
+      import('firebase/app'),
+      import('firebase/auth'),
+    ]);
+    const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const result = await signInWithPopup(getAuth(app), provider);
     const user = result.user;
     const idToken = await user.getIdToken();
 
@@ -69,13 +50,11 @@ export const signInWithFirebaseGoogle = async (): Promise<{
       uid: user.uid,
       idToken,
     };
-  } catch (err: any) {
+  } catch (err) {
     console.error('Firebase Google Sign-In error:', err);
     return {
       success: false,
-      error: err.message || 'Google Sign-In failed',
+      error: err instanceof Error ? err.message : 'Google Sign-In failed',
     };
   }
 };
-
-export { app, auth, storage };
