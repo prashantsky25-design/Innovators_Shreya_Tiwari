@@ -46,6 +46,9 @@ export interface EventItem {
   tags: string[];
   coverImage: string;
   eligibility: string;
+  participationMode?: 'online' | 'in-person' | 'hybrid';
+  participationLanguages?: string[];
+  accessibilityNotes?: string;
   startDate: string;
   endDate: string;
   registrationDeadline: string;
@@ -131,6 +134,7 @@ export interface PhotoAlbumItem {
   title: string;
   description: string;
   photos: PhotoItem[];
+  driveUrl?: string;
   isPublished: boolean;
   publishedAt?: string;
 }
@@ -229,6 +233,13 @@ export interface RuleCheckResultItem {
 }
 
 export interface HackathonSubmissionItem {
+  versionId?: string;
+  roundId?: string;
+  demoVideoUrl?: string;
+  architectureUrl?: string;
+  documentationUrl?: string;
+  commit?: string;
+  claims?: string[];
   _id: string;
   eventId: string | EventItem;
   userId: any;

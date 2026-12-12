@@ -1,417 +1,411 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { api } from '../services/api.js';
-import { EventItem, HackathonSubmissionItem, JudgeVerdict } from '../types/index.js';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.js';
+import { ProjectVersionHistory } from './ProjectVersionHistory.js';
+import { AnalysisConsent } from './AnalysisConsent.js';
+import { useLocale } from '../context/LocaleContext.js';
+import { api } from '../services/api.js';
 import {
-  Code2,
-  ExternalLink,
-  FileText,
-  Upload,
-  CheckCircle2,
-  Clock,
-  Sparkles,
-  Trophy,
-  Send,
-} from 'lucide-react';
+  loadProjectDraft, projectDraftKey, storeProjectDraft, type ProjectDraft, type ProjectFields,
+} from '../services/projectDrafts.js';
+import type { Artifact, CompetitionRound } from '../types/competition.js';
+import type { EventItem, HackathonSubmissionItem, JudgeVerdict } from '../types/index.js';
 
-const VERDICT_STYLES: Record<JudgeVerdict, { label: string; bg: string; text: string; border: string }> = {
-  ACCEPTED: {
-    label: 'ACCEPTED (AC)',
-    bg: 'bg-emerald-50 dark:bg-emerald-950/40',
-    text: 'text-emerald-700 dark:text-emerald-300',
-    border: 'border-emerald-300 dark:border-emerald-700',
-  },
-  WRONG_ANSWER: {
-    label: 'NOT ACCEPTED (WA)',
-    bg: 'bg-red-50 dark:bg-red-950/40',
-    text: 'text-red-700 dark:text-red-300',
-    border: 'border-red-300 dark:border-red-700',
-  },
-  COMPILATION_ERROR: {
-    label: 'REPO ISSUE (CE)',
-    bg: 'bg-amber-50 dark:bg-amber-950/40',
-    text: 'text-amber-800 dark:text-amber-300',
-    border: 'border-amber-300 dark:border-amber-700',
-  },
-  PRESENTATION_ERROR: {
-    label: 'PPT ISSUE (PE)',
-    bg: 'bg-orange-50 dark:bg-orange-950/40',
-    text: 'text-orange-700 dark:text-orange-300',
-    border: 'border-orange-300 dark:border-orange-700',
-  },
-  TIME_LIMIT_EXCEEDED: {
-    label: 'DEADLINE EXCEEDED (TLE)',
-    bg: 'bg-red-50 dark:bg-red-950/40',
-    text: 'text-red-700 dark:text-red-300',
-    border: 'border-red-300 dark:border-red-700',
-  },
-  DISQUALIFIED: {
-    label: 'REJECTED',
-    bg: 'bg-red-100 dark:bg-red-950/60',
-    text: 'text-red-800 dark:text-red-200',
-    border: 'border-red-400 dark:border-red-700',
-  },
-  PENDING: {
-    label: 'UNDER REVIEW',
-    bg: 'bg-slate-100 dark:bg-slate-800',
-    text: 'text-slate-700 dark:text-slate-300',
-    border: 'border-slate-300 dark:border-slate-700',
-  },
-  RUNNING: {
-    label: 'UNDER REVIEW',
-    bg: 'bg-sky-50 dark:bg-sky-950/40',
-    text: 'text-sky-700 dark:text-sky-300',
-    border: 'border-sky-300 dark:border-sky-700',
-  },
+type SubmissionEvent = Pick<EventItem, '_id' | 'title'> & { tracks?: string[] };
+const defaultTracks = ['Open Innovation'];
+const resultLabels: Record<JudgeVerdict, [string, string]> = {
+  ACCEPTED: ['Accepted', 'स्वीकृत'],
+  WRONG_ANSWER: ['Not accepted', 'अस्वीकृत'],
+  COMPILATION_ERROR: ['Repository issue', 'रिपॉझिटरीमध्ये समस्या'],
+  PRESENTATION_ERROR: ['Pitch deck issue', 'सादरीकरणात समस्या'],
+  TIME_LIMIT_EXCEEDED: ['Deadline exceeded', 'अंतिम मुदत संपली'],
+  DISQUALIFIED: ['Rejected', 'नामंजूर'],
+  PENDING: ['Under review', 'परीक्षण सुरू आहे'],
+  RUNNING: ['Under review', 'परीक्षण सुरू आहे'],
 };
 
-export const HackathonSubmissionPanel: React.FC<{
-  event: EventItem;
+function listText(value: unknown, separator: string) {
+  if (typeof value === 'string') return value;
+  return Array.isArray(value) ? value.filter((entry) => typeof entry === 'string').join(separator) : '';
+}
+
+function initialFields(teamName: string, track: string, submission?: HackathonSubmissionItem | null): ProjectFields {
+  return {
+    teamName: submission?.teamName ?? teamName,
+    track: submission?.track || track,
+    projectTitle: submission?.projectTitle ?? '',
+    description: submission?.description ?? '',
+    techStack: listText(submission?.techStack, ', '),
+    githubUrl: submission?.githubUrl ?? '',
+    commit: submission?.commit ?? '',
+    claims: listText(submission?.claims, '\n'),
+    prototypeUrl: submission?.prototypeUrl ?? '',
+    pptUrl: submission?.pptUrl ?? '',
+    pptFileName: submission?.pptFileName ?? '',
+    demoVideoUrl: submission?.demoVideoUrl ?? '',
+    architectureUrl: submission?.architectureUrl ?? '',
+    documentationUrl: submission?.documentationUrl ?? '',
+  };
+}
+
+export function HackathonSubmissionPanel({ event, onRequestRegister, offlineDraft, round }: {
+  event: SubmissionEvent;
   onRequestRegister?: () => void;
-}> = ({ event, onRequestRegister }) => {
+  offlineDraft?: ProjectDraft;
+  round?: CompetitionRound;
+}) {
   const { user } = useAuth();
-  const tracks = event.hackathonDetails?.tracks?.length
-    ? event.hackathonDetails.tracks
-    : ['Open Innovation', 'AI Agents', 'Web & Cloud'];
-
-  const [isRegistered, setIsRegistered] = useState(false);
-  const [checkingReg, setCheckingReg] = useState(false);
-
-  const [teamName, setTeamName] = useState(user?.name ? `${user.name.split(' ')[0]}'s Team` : 'Solo Builder');
-  const [track, setTrack] = useState(tracks[0]);
-  const [projectTitle, setProjectTitle] = useState('');
-  const [techStack, setTechStack] = useState('React, TypeScript, Node.js, MongoDB');
-  const [description, setDescription] = useState('');
-  const [githubUrl, setGithubUrl] = useState('');
-  const [prototypeUrl, setPrototypeUrl] = useState('');
-  const [pptUrl, setPptUrl] = useState('');
-  const [pptFileName, setPptFileName] = useState('');
-
-  const [uploadingPpt, setUploadingPpt] = useState(false);
+  const { pathname } = useLocation();
+  const { locale, t } = useLocale();
+  const deckHintId = useId();
+  const tracks = event.tracks?.length ? event.tracks : defaultTracks;
+  const defaultTrack = tracks.length === 1 ? tracks[0] : '';
+  const key = user ? projectDraftKey(user.id, pathname, round?.id) : '';
+  const includes = (artifact: Artifact) => !round || round.requiredArtifacts.includes(artifact) || round.optionalArtifacts.includes(artifact);
+  const required = (artifact: Artifact) => round
+    ? round.requiredArtifacts.includes(artifact) : ['repository', 'prototype', 'pitch'].includes(artifact);
+  const defaultTeamName = user?.name ? `${user.name.split(' ')[0]}'s Team` : '';
+  const [fields, setFields] = useState(() => ({ ...initialFields(defaultTeamName, defaultTrack), ...offlineDraft?.fields }));
+  const [step, setStep] = useState(offlineDraft?.step ?? 0);
+  const [declaration, setDeclaration] = useState(Boolean(offlineDraft?.declaration));
+  const [deck, setDeck] = useState<File | null>(offlineDraft?.deck ?? null);
+  const [isRegistered, setIsRegistered] = useState(Boolean(offlineDraft));
+  const [loading, setLoading] = useState(Boolean(key && !offlineDraft));
+  const [available, setAvailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [canSubmit, setCanSubmit] = useState(true);
+  const [published, setPublished] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [savedNotice, setSavedNotice] = useState('');
-  const [error, setError] = useState('');
   const [submission, setSubmission] = useState<HackathonSubmissionItem | null>(null);
+  const [draftStatus, setDraftStatus] = useState<'none' | 'saving' | 'saved' | 'error'>(offlineDraft ? 'saved' : 'none');
+  const [notice, setNotice] = useState<'none' | 'saved' | 'invalid-deck' | 'submit-failed' | 'stale'>('none');
+  const persistenceRevision = useRef(0);
+  const editRevision = useRef(0);
+  const requestId = useRef(offlineDraft?.requestId);
+  const baseVersionId = useRef<string | null | undefined>(offlineDraft?.baseVersionId);
+  const submitLock = useRef(false);
+  const draftDeleted = useRef(false);
 
   useEffect(() => {
-    if (!user || !event._id) return;
-    const loadExisting = async () => {
-      setCheckingReg(true);
-      try {
-        const res = await api.getMySubmissionForEvent(event._id);
-        if (res.success) {
-          setIsRegistered(Boolean(res.isRegistered));
-          if (res.submission) {
-            const s: HackathonSubmissionItem = res.submission;
-            setSubmission(s);
-            setTeamName(s.teamName || '');
-            setTrack(s.track || tracks[0]);
-            setProjectTitle(s.projectTitle || '');
-            setTechStack(Array.isArray(s.techStack) ? s.techStack.join(', ') : '');
-            setDescription(s.description || '');
-            setGithubUrl(s.githubUrl || '');
-            setPrototypeUrl(s.prototypeUrl || '');
-            setPptUrl(s.pptUrl || '');
-            setPptFileName(s.pptFileName || '');
-          }
-        }
-      } catch {
-      } finally {
-        setCheckingReg(false);
-      }
-    };
-    loadExisting();
-  }, [user, event._id]);
+    if (!key) return;
+    const reconnect = () => setAttempt((previous) => previous + 1);
+    const disconnect = () => setAvailable(false);
+    window.addEventListener('online', reconnect);
+    window.addEventListener('offline', disconnect);
 
-  const handlePptFileChange = async (file: File | null) => {
-    if (!file) return;
-    setUploadingPpt(true);
-    setError('');
-    try {
-      const formData = new FormData();
-      formData.append('ppt', file);
-      const res = await api.uploadSubmissionPpt(formData);
-      if (res.success) {
-        setPptUrl(res.pptUrl);
-        setPptFileName(res.pptFileName);
+    return () => {
+      window.removeEventListener('online', reconnect);
+      window.removeEventListener('offline', disconnect);
+    };
+  }, [key]);
+
+  useEffect(() => {
+    if (!key || offlineDraft) return;
+    let active = true;
+    const revision = editRevision.current;
+
+    const load = async () => {
+      const [local, remote] = await Promise.allSettled([
+        loadProjectDraft(key),
+        api.getMySubmissionForEvent(event._id, round?.id),
+      ]);
+      if (!active) return;
+
+      const draft = local.status === 'fulfilled' ? local.value : undefined;
+      const result = remote.status === 'fulfilled' && remote.value.success ? remote.value : null;
+      const currentSubmission = result?.submission ?? null;
+      setAvailable(Boolean(result));
+      if (result) setCanSubmit(result.canSubmit !== false);
+      setIsRegistered(result ? Boolean(result.isRegistered) : Boolean(draft));
+      setSubmission(currentSubmission);
+      setPublished(Boolean(result?.resultsPublished || currentSubmission?.resultsPublished));
+      if (editRevision.current === revision) {
+        requestId.current = draft?.requestId;
+        baseVersionId.current = draft?.baseVersionId ?? currentSubmission?.versionId ?? null;
+        if (draft?.baseVersionId === null) baseVersionId.current = null;
+        setFields({ ...initialFields(defaultTeamName, defaultTrack, currentSubmission), ...draft?.fields });
+        setDeck(draft?.deck ?? null);
+        setStep(draft?.step ?? 0);
+        setDeclaration(Boolean(draft?.declaration));
+        setDraftStatus(local.status === 'rejected' ? 'error' : draft ? 'saved' : 'none');
       }
-    } catch (err: any) {
-      setError(err.message || 'Failed to upload PPT/PDF deck');
-    } finally {
-      setUploadingPpt(false);
+      setLoading(false);
+    };
+    void load();
+    return () => { active = false; };
+  }, [key, event._id, defaultTeamName, defaultTrack, attempt, offlineDraft, round?.id]);
+
+  const persist = async (draft: ProjectDraft | null) => {
+    const revision = ++persistenceRevision.current;
+    setDraftStatus('saving');
+    try {
+      await storeProjectDraft(key, draft);
+      if (persistenceRevision.current === revision) {
+        setDraftStatus(draft ? 'saved' : 'none');
+      }
+    } catch {
+      if (persistenceRevision.current === revision) setDraftStatus('error');
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const snapshot = (values: ProjectFields, file: File | null, nextStep = step, declared = declaration) => ({
+    eventId: event._id, title: event.title, tracks, fields: values, deck: file, round,
+    requestId: requestId.current, baseVersionId: baseVersionId.current, step: nextStep, declaration: declared,
+  });
+
+  const update = (next: ProjectFields, file: File | null = deck) => {
+    editRevision.current++;
+    requestId.current = undefined;
+    setDeclaration(false);
+    draftDeleted.current = false;
+    setFields(next);
+    setDeck(file);
+    setNotice('none');
+    void persist(snapshot(next, file, step, false));
+  };
+
+  const goToStep = (index: number) => {
+    setStep(index);
+    if (draftStatus !== 'none') {
+      editRevision.current++;
+      void persist(snapshot(fields, deck, index));
+    }
+  };
+
+  const selectFile = (file?: File) => {
+    if (!file) return;
+    if (!/\.(pptx?|pdf)$/i.test(file.name) || file.size > 20 * 1024 * 1024) {
+      setNotice('invalid-deck');
+      return;
+    }
+    update({ ...fields, pptUrl: '', pptFileName: '' }, file);
+  };
+
+  const discard = () => {
+    editRevision.current++;
+    draftDeleted.current = true;
+    requestId.current = undefined;
+    baseVersionId.current = submission?.versionId ?? null;
+    setFields(initialFields(defaultTeamName, defaultTrack, submission));
+    setDeck(null);
+    setDeclaration(false);
+    setStep(0);
+    setNotice('none');
+    void persist(null);
+  };
+
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!tracks.includes(fields.track)) {
+      goToStep(0);
+      return;
+    }
+    if (step < 3) {
+      goToStep(step + 1);
+      return;
+    }
+    if (!declaration || !available || !canSubmit || submitLock.current || (required('pitch') && !deck && !fields.pptUrl.trim())) return;
+    submitLock.current = true;
     setSubmitting(true);
-    setError('');
-    setSavedNotice('');
+    setNotice('none');
+    editRevision.current++;
     try {
-      const res = await api.submitHackathonProject({
-        eventId: event._id,
-        teamName,
-        track,
-        projectTitle,
-        description,
-        techStack,
-        githubUrl,
-        prototypeUrl,
-        pptUrl,
-        pptFileName,
-      });
-      if (res.success && res.submission) {
-        setSubmission(res.submission);
-        setSavedNotice(res.message);
+      let uploaded = fields;
+      requestId.current ??= crypto.randomUUID();
+      if (deck) {
+        const body = new FormData();
+        body.append('ppt', deck);
+        const result = await api.uploadSubmissionPpt(body);
+        if (!result.success) throw new Error('Upload failed');
+        uploaded = { ...fields, pptUrl: result.pptUrl, pptFileName: result.pptFileName };
+        setFields(uploaded);
+        setDeck(null);
       }
-    } catch (err: any) {
-      setError(err.message || 'Submission failed');
+      await persist(snapshot(uploaded, null));
+      const result = await api.submitHackathonProject({
+        eventId: event._id, roundId: round?.id, ...uploaded, declaration, requestId: requestId.current, baseVersionId: baseVersionId.current,
+      });
+      if (!result.success || !result.submission) throw new Error('Submission failed');
+      setSubmission(result.submission);
+      if (round && !round.allowResubmission) setCanSubmit(false);
+      setDeclaration(false);
+      requestId.current = undefined;
+      baseVersionId.current = result.submission.versionId ?? null;
+      draftDeleted.current = true;
+      await persist(null);
+      setNotice('saved');
+    } catch (error) {
+      setNotice((error as { status?: number }).status === 409 ? 'stale' : 'submit-failed');
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   };
 
-  const resultsPublished = Boolean(submission?.resultsPublished);
-  const verdictStyle = submission ? VERDICT_STYLES[submission.verdict] || VERDICT_STYLES.PENDING : null;
+  const steps = [
+    t('Project details', 'प्रकल्पाची माहिती'),
+    t('Proposed solution', 'सुचवलेला उपाय'),
+    t('Supporting materials', 'पुरावे आणि सामग्री'),
+    t('Review and submit', 'तपासा आणि सादर करा'),
+  ];
+  const label = {
+    projectTitle: t('Project title', 'प्रकल्पाचे शीर्षक'),
+    teamName: t('Team name', 'संघाचे नाव'),
+    track: t('Track', 'विषयगट'),
+    description: t('Project description', 'प्रकल्पाचे वर्णन'),
+    techStack: t('Technologies used', 'वापरलेले तंत्रज्ञान'),
+    githubUrl: t('GitHub repository URL', 'GitHub रिपॉझिटरीची लिंक'),
+    commit: t('Full Git commit SHA (optional)', 'पूर्ण Git कमिट SHA (ऐच्छिक)'),
+    prototypeUrl: t('Prototype URL', 'प्रात्यक्षिकाची लिंक'),
+    pptUrl: t('Pitch deck link', 'सादरीकरणाची लिंक'),
+    demoVideoUrl: t('Demo video URL', 'प्रात्यक्षिक व्हिडिओची लिंक'),
+    architectureUrl: t('Architecture document URL', 'आर्किटेक्चर दस्तऐवजाची लिंक'),
+    documentationUrl: t('Supporting documentation URL', 'पूरक दस्तऐवजाची लिंक'),
+  };
+  const input = (name: keyof typeof label, required = false, type = 'text') => (
+    <label className="civic-field">
+      <span>{label[name]}{required && ' *'}</span>
+      <input type={type} required={required} value={fields[name]} onChange={(e) => update({ ...fields, [name]: e.target.value })} />
+    </label>
+  );
 
   return (
-    <div className="bg-white dark:bg-slate-900 p-6 sm:p-7 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F2BC79]/25 text-[#11468C] dark:text-[#F2BC79] text-[10px] font-extrabold uppercase tracking-wider">
-            <Send className="w-3.5 h-3.5" />
-            Project Submission Portal
-          </div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-[#11468C] dark:text-white flex items-center gap-2">
-            Submit or Update Prototype, PPT &amp; GitHub Link
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Upload your pitch deck (.ppt/.pptx/.pdf) and attach your GitHub repository &amp; live prototype. Official results are published once the organizer completes all reviews.
-          </p>
-        </div>
-      </div>
-
+    <section className="civic-submission" lang={locale} aria-labelledby="submission-title">
+      <header>
+        <h2 id="submission-title" tabIndex={-1}>{round?.title || t('Submit your innovation', 'तुमचा नवकल्पना प्रकल्प सादर करा')}</h2>
+        <p>{round?.instructions || t('Describe your project and share the materials organizers need for their review.', 'तुमच्या प्रकल्पाचे वर्णन करा आणि परीक्षणासाठी लागणारी सामग्री आयोजकांसोबत शेअर करा.')}</p>
+      </header>
       {!user ? (
-        <div className="p-6 rounded-2xl bg-[#FDF7F4] dark:bg-slate-800/60 border border-[#F2C4B3]/60 dark:border-slate-700 text-center space-y-3">
-          <Trophy className="w-8 h-8 text-[#0F528C] dark:text-[#F2BC79] mx-auto" />
-          <div className="text-sm font-bold text-[#11468C] dark:text-white">
-            Sign in to submit your hackathon project
-          </div>
-          <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Upload your PPT/PDF deck and attach your GitHub repository and live prototype link.
-          </p>
-          <Link
-            to={`/login?redirect=${encodeURIComponent(window.location.pathname)}`}
-            className="inline-block px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#11468C] to-[#0F528C] text-white text-xs font-bold shadow-md"
-          >
-            Sign In to Submit
-          </Link>
+        <div className="civic-actions">
+          <Link to={`/login?redirect=${encodeURIComponent(pathname + (round ? '?round=' + encodeURIComponent(round.id) : ''))}`} className="civic-button civic-button-primary">{t('Sign in to submit', 'प्रकल्प सादर करण्यासाठी प्रवेश करा')}</Link>
         </div>
-      ) : checkingReg ? (
-        <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/50 animate-pulse text-xs text-slate-500 text-center">
-          Checking your hackathon registration status...
-        </div>
+      ) : loading ? (
+        <p role="status">{t('Checking registration and local draft…', 'नोंदणी आणि स्थानिक मसुदा तपासत आहोत…')}</p>
       ) : !isRegistered ? (
-        <div className="p-6 rounded-2xl bg-[#FDF7F4] dark:bg-slate-800/60 border border-[#F2C4B3]/70 dark:border-slate-700 text-center space-y-3">
-          <Trophy className="w-8 h-8 text-[#0F528C] dark:text-[#F2BC79] mx-auto" />
-          <div className="text-sm font-bold text-[#11468C] dark:text-white">
-            Register First to Unlock Project Submission
-          </div>
-          <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
-            Only registered hackathon participants can submit or update their PPT, prototype, and GitHub repository.
-          </p>
-          {onRequestRegister && (
-            <button
-              type="button"
-              onClick={onRequestRegister}
-              className="inline-block px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#11468C] to-[#0F528C] hover:from-[#0F528C] hover:to-[#0798F2] text-white text-xs font-bold shadow-md transition-all"
-            >
-              Register for Hackathon Now
-            </button>
-          )}
+        <div className="space-y-3">
+          <p>{available
+            ? t('Register for this hackathon to submit a project.', 'प्रकल्प सादर करण्यासाठी या हॅकाथॉनसाठी नोंदणी करा.')
+            : t('Registration could not be checked. Reconnect and try again.', 'नोंदणी तपासता आली नाही. इंटरनेटशी जोडून पुन्हा प्रयत्न करा.')}</p>
+          {available && onRequestRegister && <button type="button" className="civic-button civic-button-primary" onClick={onRequestRegister}>{t('Register', 'नोंदणी करा')}</button>}
+          {!available && <button type="button" className="civic-button" onClick={() => setAttempt(attempt + 1)}>{t('Try again', 'पुन्हा प्रयत्न करा')}</button>}
         </div>
       ) : (
         <>
-          {/* Submission Status: Only show judging result AFTER organizer publishes results */}
-          {submission && !resultsPublished && (
-            <div className="p-4 rounded-2xl bg-[#FDF7F4] dark:bg-slate-800/70 border border-[#F2C4B3] dark:border-[#0F528C]/50 flex items-start gap-3">
-              <Clock className="w-5 h-5 text-[#11468C] dark:text-[#F2BC79] shrink-0 mt-0.5" />
-              <div className="space-y-1 text-xs">
-                <div className="font-extrabold text-[#11468C] dark:text-[#F2BC79]">
-                  Submission Received — Pending Organizer Review
-                </div>
-                <p className="text-slate-600 dark:text-slate-300">
-                  {savedNotice ||
-                    'Your PPT, live prototype, and GitHub link are saved. You can update them anytime below before the organizer publishes official results.'}
-                </p>
-              </div>
+          {submission?.resultsPublished ? (
+            <div className="civic-status">
+              <p><strong>{t('Published result', 'प्रकाशित निकाल')} · {t(...(resultLabels[submission.verdict] ?? resultLabels.PENDING))} · {submission.score}/100</strong></p>
+              <p>{submission.judgeSummary}</p>
+              <Link className="civic-text-link" to={`/assessments/${submission._id}`}>{t('Read your assessment', 'तुमचे परीक्षण वाचा')}</Link>
+            </div>
+          ) : submission && <p className="civic-status">{t('Project received. Official results will appear here after organizer review.', 'प्रकल्प मिळाला. आयोजकांच्या परीक्षणानंतर अधिकृत निकाल येथे दिसतील.')}</p>}
+          {available && submission?.versionId && <ProjectVersionHistory key={submission.versionId} id={submission._id} />}
+          {!available && (
+            <div className="civic-status">
+              <p>{t('You can edit your draft here. Reconnect to submit it.', 'तुम्ही मसुदा येथे संपादित करू शकता. सादर करण्यासाठी इंटरनेटशी जोडा.')}</p>
+              {offlineDraft
+                ? <button type="button" className="civic-button" onClick={() => window.location.reload()}>{t('Reload event', 'कार्यक्रम पुन्हा लोड करा')}</button>
+                : <button type="button" className="civic-button" onClick={() => setAttempt(attempt + 1)}>{t('Check connection', 'कनेक्शन तपासा')}</button>}
             </div>
           )}
-
-          {submission && resultsPublished && verdictStyle && (
-            <div className={`p-5 rounded-2xl border-2 ${verdictStyle.bg} ${verdictStyle.border} space-y-3`}>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <span className={`font-mono text-sm sm:text-base font-black ${verdictStyle.text}`}>
-                  PUBLISHED RESULT: {verdictStyle.label}
-                </span>
-                <span className="px-3 py-1 rounded-full bg-white/90 dark:bg-slate-900 text-[#11468C] dark:text-white text-xs font-extrabold border border-slate-200 dark:border-slate-700">
-                  Final Score: {submission.score} / 100
-                </span>
-              </div>
-              <p className={`text-xs font-medium ${verdictStyle.text}`}>{submission.judgeSummary}</p>
-            </div>
-          )}
-
-          {error && (
-            <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs font-medium">
-              {error}
-            </div>
-          )}
-
-          {/* Submission Form */}
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Project Title *</label>
-                <input
-                  type="text"
-                  required
-                  value={projectTitle}
-                  onChange={(e) => setProjectTitle(e.target.value)}
-                  placeholder="e.g. CivicPulse AI"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white focus:ring-2 focus:ring-[#0798F2] focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Team Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={teamName}
-                  onChange={(e) => setTeamName(e.target.value)}
-                  placeholder="e.g. Team Quantum"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white focus:ring-2 focus:ring-[#0798F2] focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Hackathon Track *</label>
-                <select
-                  value={track}
-                  onChange={(e) => setTrack(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white focus:ring-2 focus:ring-[#0798F2] focus:outline-none"
-                >
-                  {tracks.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                  <Code2 className="w-3.5 h-3.5 text-[#0798F2]" />
-                  GitHub Repository URL *
+          {round && available && !published && !canSubmit && <p className="civic-status" role="status">
+            {submission ? t('Your project is recorded. Submissions are closed or replacements are disabled.', 'प्रकल्प नोंदवला आहे. सादरीकरण बंद आहे किंवा बदल करता येत नाहीत.')
+              : !round.eligible ? t('Qualify in the previous round before submitting here.', 'या फेरीसाठी आधीच्या फेरीत पात्र व्हा.')
+              : t('This round is outside its submission window.', 'या फेरीची सादरीकरणाची वेळ खुली नाही.')}
+          </p>}
+          {notice === 'saved' && <p className="civic-status" role="status">{t('Project submitted.', 'प्रकल्प सादर झाला.')}</p>}
+          {!published && canSubmit && <form className="civic-form" onSubmit={submit}>
+            <fieldset className="civic-form" disabled={submitting}>
+              <legend className="civic-kicker mb-2">{step + 1} / {steps.length} · {steps[step]}</legend>
+              {step === 0 && <div className="civic-fields">
+                {input('projectTitle', true)}
+                {input('teamName')}
+                <label className="civic-field">
+                  <span>{label.track}</span>
+                  <select required value={tracks.includes(fields.track) ? fields.track : ''} onChange={(e) => update({ ...fields, track: e.target.value })}>
+                    <option value="" disabled>{t('Choose a track', 'विषयगट निवडा')}</option>
+                    {tracks.map((track) => <option key={track}>{track}</option>)}
+                  </select>
                 </label>
-                <input
-                  type="url"
-                  required
-                  value={githubUrl}
-                  onChange={(e) => setGithubUrl(e.target.value)}
-                  placeholder="https://github.com/username/project-repo"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white focus:ring-2 focus:ring-[#0798F2] focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                  <ExternalLink className="w-3.5 h-3.5 text-emerald-500" />
-                  Live Prototype / Demo URL *
-                </label>
-                <input
-                  type="url"
-                  required
-                  value={prototypeUrl}
-                  onChange={(e) => setPrototypeUrl(e.target.value)}
-                  placeholder="https://your-prototype.vercel.app"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white focus:ring-2 focus:ring-[#0798F2] focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                <FileText className="w-3.5 h-3.5 text-[#E5A353]" />
-                PPT / Pitch Deck (.ppt, .pptx, .pdf or Slides URL) *
+                {input('techStack')}
+              </div>}
+              {step === 1 && <>
+              <label className="civic-field">
+                <span>{label.description} *</span>
+                <textarea rows={4} required value={fields.description} onChange={(e) => update({ ...fields, description: e.target.value })} />
               </label>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  required
-                  value={pptUrl}
-                  onChange={(e) => setPptUrl(e.target.value)}
-                  placeholder="Paste Google Slides / Canva / PDF URL or upload file ->"
-                  className="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white focus:ring-2 focus:ring-[#0798F2] focus:outline-none"
-                />
-                <label className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#FDF7F4] dark:bg-slate-800 border border-[#F2C4B3] dark:border-slate-700 text-[#11468C] dark:text-[#F2BC79] text-xs font-bold cursor-pointer hover:brightness-95 shrink-0">
-                  <Upload className="w-3.5 h-3.5" />
-                  {uploadingPpt ? 'Uploading...' : pptFileName ? `Uploaded: ${pptFileName.slice(0, 18)}` : 'Upload PPT / PDF'}
+              {includes('claims') && <label className="civic-field">
+                <span>{t('Feature claims (one per line)', 'वैशिष्ट्यांचे दावे (प्रत्येक ओळीत एक)')}{required('claims') && ' *'}</span>
+                <textarea rows={3} required={required('claims')} value={fields.claims} onChange={(e) => update({ ...fields, claims: e.target.value })} />
+              </label>}
+              </>}
+              {step === 2 && <>
+              <div className="civic-fields">
+                {includes('repository') && input('githubUrl', required('repository'), 'url')}
+                {includes('commit') && input('commit', required('commit'))}
+                {includes('prototype') && input('prototypeUrl', required('prototype'), 'url')}
+                {round && includes('demoVideo') && input('demoVideoUrl', required('demoVideo'), 'url')}
+                {round && includes('architecture') && input('architectureUrl', required('architecture'), 'url')}
+                {round && includes('documentation') && input('documentationUrl', required('documentation'), 'url')}
+              </div>
+              {includes('pitch') && <div className="civic-fields">
+                <label className="civic-field">
+                  <span>{label.pptUrl}{required('pitch') && !deck && ' *'}</span>
                   <input
-                    type="file"
-                    accept=".ppt,.pptx,.pdf"
-                    className="hidden"
-                    onChange={(e) => handlePptFileChange(e.target.files?.[0] || null)}
+                    type="text"
+                    required={required('pitch') && !deck}
+                    value={fields.pptUrl}
+                    onChange={(e) => update({ ...fields, pptUrl: e.target.value, pptFileName: '' }, null)}
                   />
                 </label>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Tech Stack</label>
-                <input
-                  type="text"
-                  value={techStack}
-                  onChange={(e) => setTechStack(e.target.value)}
-                  placeholder="React, TypeScript, Python, Gemini"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white focus:ring-2 focus:ring-[#0798F2] focus:outline-none"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Project Summary *
+                <label className="civic-field">
+                  <span>{t('Or attach a pitch deck', 'किंवा सादरीकरणाची फाइल जोडा')}</span>
+                  <input type="file" accept=".ppt,.pptx,.pdf" aria-describedby={deckHintId} onChange={(e) => {
+                    selectFile(e.target.files?.[0]);
+                    e.target.value = '';
+                  }} />
+                  <small id={deckHintId}>{deck?.name || fields.pptFileName || t('PPT, PPTX or PDF, up to 20 MB', 'PPT, PPTX किंवा PDF, कमाल २० MB')}</small>
                 </label>
-                <textarea
-                  rows={2}
-                  required
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Describe the problem solved, your architecture, and how your prototype works..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white focus:ring-2 focus:ring-[#0798F2] focus:outline-none"
-                />
+              </div>}
+              {round && round.requiredArtifacts.length === 0 && round.optionalArtifacts.length === 0 &&
+                <p>{t('This round uses your project description.', 'या फेरीसाठी प्रकल्पाचे वर्णन वापरले जाते.')}</p>}
+              </>}
+              {step === 3 && <>
+                <dl className="civic-evaluation-list">
+                  <div className="civic-status"><dt>{label.projectTitle}</dt><dd>{fields.projectTitle}</dd></div>
+                  <div className="civic-status"><dt>{label.track}</dt><dd>{fields.track}</dd></div>
+                  {includes('pitch') && (deck || fields.pptUrl) && <div className="civic-status break-all"><dt>{label.pptUrl}</dt><dd>{deck?.name || fields.pptFileName || fields.pptUrl}</dd></div>}
+                </dl>
+                {available && <AnalysisConsent />}
+                <label className="flex items-start gap-3">
+                  <input required type="checkbox" className="mt-1" checked={declaration} onChange={(event) => {
+                    const checked = event.target.checked;
+                    setDeclaration(checked);
+                    editRevision.current++;
+                    void persist(snapshot(fields, deck, step, checked));
+                  }} />
+                  <span>{t('I confirm that this submission accurately describes our original contribution.', 'या प्रकल्पात आमच्या मूळ योगदानाचे अचूक वर्णन केले आहे, याची मी पुष्टी करतो.')}</span>
+                </label>
+              </>}
+              <div className="civic-actions">
+                {step > 0 && <button type="button" className="civic-button" onClick={() => goToStep(step - 1)}>{t('Back', 'मागे')}</button>}
+                <button type="submit" disabled={step === 3 && (!available || !canSubmit || submitting)} className="civic-button civic-button-primary">
+                  {step < 3 ? t('Continue', 'पुढे जा') : submitting ? t('Submitting…', 'सादर करत आहोत…') : submission ? t('Update project', 'प्रकल्प अद्ययावत करा') : t('Submit project', 'प्रकल्प सादर करा')}
+                </button>
+                {draftStatus === 'saved' && <button type="button" className="civic-button" onClick={discard}>{t('Discard local draft', 'स्थानिक मसुदा हटवा')}</button>}
               </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting || uploadingPpt}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#11468C] to-[#0F528C] hover:from-[#0F528C] hover:to-[#0798F2] disabled:opacity-60 text-white text-xs font-bold shadow-md transition-all"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              {submitting
-                ? 'Saving Submission...'
-                : submission
-                ? 'Update PPT, Prototype & GitHub Link'
-                : 'Submit Project'}
-            </button>
-          </form>
+            </fieldset>
+            <p className="civic-draft-status" role="status">
+              {draftStatus === 'saving' && t('Saving on this device…', 'या उपकरणावर जतन करत आहोत…')}
+              {draftStatus === 'saved' && t('Draft saved on this device.', 'मसुदा या उपकरणावर जतन झाला.')}
+              {draftStatus === 'error' && t('Local storage is unavailable. Keep this page open to retain your edits.', 'स्थानिक संचयन उपलब्ध नाही. बदल टिकवण्यासाठी हे पान उघडे ठेवा.')}
+              {draftStatus === 'none' && !draftDeleted.current && t('Edits stay on this device until you submit, discard the draft or sign out.', 'तुम्ही सादर करेपर्यंत, मसुदा हटवेपर्यंत किंवा बाहेर पडेपर्यंत बदल या उपकरणावर राहतात.')}
+            </p>
+            {notice === 'invalid-deck' && <p role="alert">{t('Choose a PPT, PPTX or PDF file up to 20 MB.', '२० MB पर्यंतची PPT, PPTX किंवा PDF फाइल निवडा.')}</p>}
+            {notice === 'submit-failed' && <p role="alert">{t('Submission could not be sent. Check your connection and try again.', 'प्रकल्प पाठवता आला नाही. कनेक्शन तपासून पुन्हा प्रयत्न करा.')}</p>}
+            {notice === 'stale' && <p role="alert">{t('The submission changed or is closed. Check the current version and deadline.', 'प्रकल्प बदलला आहे किंवा सादरीकरण बंद झाले आहे. सध्याची आवृत्ती आणि अंतिम मुदत तपासा.')}</p>}
+          </form>}
         </>
       )}
-    </div>
+    </section>
   );
-};
+}

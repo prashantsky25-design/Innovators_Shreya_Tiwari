@@ -1,5 +1,7 @@
+import type { Competition } from '../types/competition.js';
 const envApiUrl = (import.meta as any).env?.VITE_API_URL?.replace(/\/+$/, '');
 const API_BASE = envApiUrl ? `${envApiUrl}/api` : '/api';
+const catalogTimeout = 12_000;
 
 export const resolveAssetUrl = (assetPath?: string): string => {
   if (!assetPath) return '';
@@ -21,6 +23,11 @@ export const getUserHomePath = (user?: { role?: string; name?: string; email?: s
   if (user?.role === 'organizer') return `/organizer/${slug}`;
   return `/participants/${slug}`;
 };
+
+export function getAuthRedirect() {
+  const target = new URLSearchParams(window.location.search).get('redirect');
+  return target && /^\/(?![\/\\])/.test(target) && !/[\u0000-\u001f\\]/.test(target) ? target : null;
+}
 
 export const getAuthToken = (): string | null => {
   return localStorage.getItem('eventsphere_token');
@@ -62,12 +69,21 @@ export const apiFetch = async (endpoint: string, options: RequestInit = {}): Pro
   return data;
 };
 
+async function fetchProjectDeck(url: string, signal?: AbortSignal) {
+  if (!/^\/api\/submissions\/decks\/[\da-f]{24}$/i.test(url)) throw new Error('Invalid deck link.');
+  const response = await fetch(`${API_BASE}${url.slice(4)}`, {
+    signal, headers: { Authorization: `Bearer ${getAuthToken()}` },
+  });
+  if (!response.ok) throw new Error('The deck could not be opened.');
+  return response.blob();
+}
+
 // Typed Service Helpers
 export const api = {
   // Auth
   register: (body: any) => apiFetch('/auth/register', { method: 'POST', body: JSON.stringify(body) }),
   login: (body: any) => apiFetch('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
-  googleAuth: (body: { credential?: string; email?: string; name?: string; avatarUrl?: string; googleId?: string; role?: string }) =>
+  googleAuth: (body: { credential: string; role?: string }) =>
     apiFetch('/auth/google', { method: 'POST', body: JSON.stringify(body) }),
   forgotPassword: (body: { email: string }) =>
     apiFetch('/auth/forgot-password', { method: 'POST', body: JSON.stringify(body) }),
@@ -81,7 +97,7 @@ export const api = {
   // Events
   getEvents: (params?: Record<string, any>) => {
     const query = new URLSearchParams(params || {}).toString();
-    return apiFetch(`/events${query ? `?${query}` : ''}`);
+    return apiFetch(`/events${query ? `?${query}` : ''}`, { signal: AbortSignal.timeout(catalogTimeout) });
   },
   getEvent: (identifier: string) => apiFetch(`/events/${identifier}`),
   createEvent: (body: any) => apiFetch('/events', { method: 'POST', body: JSON.stringify(body) }),
@@ -112,6 +128,8 @@ export const api = {
   getGallery: (eventId: string) => apiFetch(`/gallery/event/${eventId}`),
   uploadGalleryPhoto: (eventId: string, formData: FormData) =>
     apiFetch(`/gallery/event/${eventId}/photos`, { method: 'POST', body: formData }),
+  saveGalleryDriveLink: (eventId: string, url: string) =>
+    apiFetch(`/gallery/event/${eventId}/drive-link`, { method: 'PUT', body: JSON.stringify({ url }) }),
   publishGallery: (eventId: string) => apiFetch(`/gallery/event/${eventId}/publish`, { method: 'POST' }),
   publishAlbum: (eventId: string) => apiFetch(`/gallery/event/${eventId}/publish`, { method: 'POST' }),
 
@@ -153,16 +171,69 @@ export const api = {
   previewCertificatePdf: (body: any) =>
     apiFetch('/agents/preview-certificate', { method: 'POST', body: JSON.stringify(body) }),
 
-  // Hackathon Submissions & Codeforces-Style AI Judge
+  getDemoUniversityRoster: () => apiFetch('/integrations/university/demo'),
+  importDemoUniversityRoster: () => apiFetch('/integrations/university/demo/import', { method: 'POST' }),
+
+  // Project submissions and evaluation
+  getAnalysisConsent: () => apiFetch('/consents/me'),
+  setAnalysisConsent: (policy: string, granted: boolean) =>
+    apiFetch('/consents/project-analysis', { method: 'PUT', body: JSON.stringify({ policy, granted }) }),
+  getScoringConsent: () => apiFetch('/consents/ai-scoring'),
+  setScoringConsent: (policy: string, granted: boolean) =>
+    apiFetch('/consents/ai-scoring', { method: 'PUT', body: JSON.stringify({ policy, granted }) }),
+  getCompetition: (eventId: string) => apiFetch(`/events/${eventId}/competition`),
+  getCompetitionManagement: (eventId: string, roundId?: string) =>
+    apiFetch(`/events/${eventId}/competition/manage${roundId ? `?roundId=${encodeURIComponent(roundId)}` : ''}`),
+  saveCompetition: (eventId: string, competition: Competition) =>
+    apiFetch(`/events/${eventId}/competition`, { method: 'PUT', body: JSON.stringify(competition) }),
+  changeCompetitionRound: (eventId: string, roundId: string, action: 'open' | 'close' | 'judge' | 'publish' | 'reopen',
+    overrides?: { submissionId: string; qualifies: boolean; reason: string }[], aiApprovalToken?: string) =>
+    apiFetch(`/events/${eventId}/competition/rounds/${encodeURIComponent(roundId)}/${action}`, {
+      method: 'POST', body: overrides || aiApprovalToken ? JSON.stringify({ overrides, aiApprovalToken }) : undefined,
+    }),
+  openLiveDemoReview: (eventId: string, roundId: string, previousSubmissionId: string) =>
+    apiFetch(`/events/${eventId}/competition/rounds/${encodeURIComponent(roundId)}/live-review`, {
+      method: 'POST', body: JSON.stringify({ previousSubmissionId }),
+    }),
+  recordLiveDemoDecision: (id: string, body: { versionId: string; scores: Record<string, number>; status: 'approved' | 'rejected'; note: string; trackVerified: boolean }) =>
+    apiFetch(`/submissions/${id}/live-review`, { method: 'POST', body: JSON.stringify(body) }),
+  getProjectVersions: (id: string) => apiFetch(`/submissions/${id}/versions`),
+  getReviewWorkspace: (id: string) => apiFetch(`/submissions/${id}/review`),
+  getJudgeAssignments: (pendingOnly = false) => apiFetch(`/submissions/judge-assignments${pendingOnly ? '?pending=true' : ''}`),
+  saveIndependentReview: (id: string, body: { versionId: string; roundId?: string; scores: Record<string, number>; note: string }) =>
+    apiFetch(`/submissions/${id}/independent-review`, { method: 'POST', body: JSON.stringify(body) }),
+  assignJudge: (id: string, email: string) =>
+    apiFetch(`/submissions/${id}/assign-judge`, { method: 'POST', body: JSON.stringify({ email }) }),
+  setEvaluationRounds: (id: string, count: 1 | 3 | 4) =>
+    apiFetch(`/submissions/event/${id}/rounds`, { method: 'PUT', body: JSON.stringify({ count }) }),
+  setRubric: (id: string, criteria: { title: string; weight: number }[]) =>
+    apiFetch(`/submissions/event/${id}/rubric`, { method: 'PUT', body: JSON.stringify({ criteria }) }),
+  correctEvidence: (id: string, body: { versionId: string; evidenceId: string; status: string; reason: string }) =>
+    apiFetch(`/submissions/${id}/evidence-corrections`, { method: 'POST', body: JSON.stringify(body) }),
+  getAssessment: (id: string) => apiFetch(`/submissions/${id}/report`),
+  fileAppeal: (id: string, reason: string) =>
+    apiFetch(`/submissions/${id}/appeal`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  resolveAppeal: (id: string, response: string) =>
+    apiFetch(`/submissions/${id}/appeal`, { method: 'PUT', body: JSON.stringify({ response }) }),
+  downloadProjectDeck: async (url: string, name: string) => {
+    const blobUrl = URL.createObjectURL(await fetchProjectDeck(url));
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = name || 'pitch-deck';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+  },
+  getProjectDeck: fetchProjectDeck,
   uploadSubmissionPpt: (formData: FormData) =>
     apiFetch('/submissions/upload-ppt', { method: 'POST', body: formData }),
   submitHackathonProject: (body: any) =>
     apiFetch('/submissions', { method: 'POST', body: JSON.stringify(body) }),
-  getMySubmissionForEvent: (eventId: string) => apiFetch(`/submissions/my/${eventId}`),
+  getMySubmissionForEvent: (eventId: string, roundId?: string) =>
+    apiFetch(`/submissions/my/${eventId}${roundId ? `?roundId=${encodeURIComponent(roundId)}` : ''}`),
   getMySubmissions: () => apiFetch('/submissions/my'),
   getEventSubmissions: (eventId: string) => apiFetch(`/submissions/event/${eventId}`),
   rejudgeSubmission: (id: string) => apiFetch(`/submissions/${id}/rejudge`, { method: 'POST' }),
-  humanReviewSubmission: (id: string, body: { status: 'approved' | 'rejected'; note?: string }) =>
+  humanReviewSubmission: (id: string, body: { status: 'approved' | 'rejected'; note: string; versionId?: string; score?: number; disagreementReason?: string; trackVerified?: boolean }) =>
     apiFetch(`/submissions/${id}/human-review`, { method: 'POST', body: JSON.stringify(body) }),
   publishHackathonResults: (eventId: string) =>
     apiFetch(`/submissions/event/${eventId}/publish-results`, { method: 'POST' }),

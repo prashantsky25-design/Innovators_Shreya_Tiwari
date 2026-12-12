@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.js';
+import { LocaleProvider } from './context/LocaleContext.js';
 import { ThemeProvider } from './context/ThemeContext.js';
 import { Navbar } from './components/Navbar.js';
 import { MobileBottomNav } from './components/MobileBottomNav.js';
 import { Footer } from './components/Footer.js';
+import { PageErrorBoundary } from './components/PageErrorBoundary.js';
 
 // Public Pages
 import { LandingPage } from './pages/public/LandingPage.js';
@@ -13,9 +15,6 @@ import { EventDetail } from './pages/public/EventDetail.js';
 import { EventGalleryPage } from './pages/public/EventGalleryPage.js';
 import { LeaderboardPage } from './pages/public/LeaderboardPage.js';
 import { VerifyCertificate } from './pages/public/VerifyCertificate.js';
-import { Login } from './pages/public/Login.js';
-import { Signup } from './pages/public/Signup.js';
-import { ResetPasswordPage } from './pages/public/ResetPasswordPage.js';
 
 // Participant Pages
 import { ParticipantDashboard } from './pages/participant/ParticipantDashboard.js';
@@ -27,17 +26,28 @@ import { NotificationsPage } from './pages/participant/NotificationsPage.js';
 import { ProfileSettingsPage } from './pages/participant/ProfileSettingsPage.js';
 
 // Organizer Pages
-import { OrganizerDashboard } from './pages/organizer/OrganizerDashboard.js';
-import { CreateEditEventPage } from './pages/organizer/CreateEditEventPage.js';
-import { ManageRegistrationsPage } from './pages/organizer/ManageRegistrationsPage.js';
-import { QRScannerPage } from './pages/organizer/QRScannerPage.js';
-import { CertificateEditorPage } from './pages/organizer/CertificateEditorPage.js';
-import { GalleryManagerPage } from './pages/organizer/GalleryManagerPage.js';
-import { AgentStudioPage } from './pages/organizer/AgentStudioPage.js';
+
 import { HackathonSubmissionsPage } from './pages/organizer/HackathonSubmissionsPage.js';
 
+import { UniversityIntegration } from './pages/evaluation/UniversityIntegration.js';
+import { AssessmentPage, PrivacyPage } from './pages/evaluation/AssessmentPage.js';
+
 // Admin Page
-import { AdminDashboard } from './pages/admin/AdminDashboard.js';
+
+const CompetitionOrganizer = lazy(() => import('./pages/evaluation/CompetitionOrganizer.js').then((module) => ({ default: module.CompetitionOrganizer })));
+const JudgeAssignments = lazy(() => import('./pages/evaluation/JudgeWorkspace.js').then((module) => ({ default: module.JudgeAssignments })));
+const JudgeWorkspace = lazy(() => import('./pages/evaluation/JudgeWorkspace.js').then((module) => ({ default: module.JudgeWorkspace })));
+const Login = lazy(() => import('./pages/public/Login.js').then((module) => ({ default: module.Login })));
+const Signup = lazy(() => import('./pages/public/Signup.js').then((module) => ({ default: module.Signup })));
+const ResetPasswordPage = lazy(() => import('./pages/public/ResetPasswordPage.js').then((module) => ({ default: module.ResetPasswordPage })));
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard.js').then((module) => ({ default: module.AdminDashboard })));
+const OrganizerDashboard = lazy(() => import('./pages/organizer/OrganizerDashboard.js').then((module) => ({ default: module.OrganizerDashboard })));
+const CreateEditEventPage = lazy(() => import('./pages/organizer/CreateEditEventPage.js').then((module) => ({ default: module.CreateEditEventPage })));
+const ManageRegistrationsPage = lazy(() => import('./pages/organizer/ManageRegistrationsPage.js').then((module) => ({ default: module.ManageRegistrationsPage })));
+const QRScannerPage = lazy(() => import('./pages/organizer/QRScannerPage.js').then((module) => ({ default: module.QRScannerPage })));
+const CertificateEditorPage = lazy(() => import('./pages/organizer/CertificateEditorPage.js').then((module) => ({ default: module.CertificateEditorPage })));
+const GalleryManagerPage = lazy(() => import('./pages/organizer/GalleryManagerPage.js').then((module) => ({ default: module.GalleryManagerPage })));
+const AgentStudioPage = lazy(() => import('./pages/organizer/AgentStudioPage.js').then((module) => ({ default: module.AgentStudioPage })));
 
 // Protected Route Guard
 const ProtectedRoute: React.FC<{
@@ -67,12 +77,21 @@ const ProtectedRoute: React.FC<{
 
 export const App: React.FC = () => {
   return (
+    <LocaleProvider>
+      <AppProviders />
+    </LocaleProvider>
+  );
+};
+
+const AppProviders = () => (
     <ThemeProvider>
       <AuthProvider>
         <Router>
-          <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 dark:bg-[#07152B] dark:text-slate-100 transition-colors">
+          <div className="civic-app min-h-screen flex flex-col">
             <Navbar />
-            <main className="flex-1 pb-24 md:pb-0">
+            <main id="main-content" tabIndex={-1} className="flex-1 pb-24 md:pb-0">
+              <PageErrorBoundary>
+              <Suspense fallback={<p className="civic-container py-8" role="status">Loading page…</p>}>
               <Routes>
                 {/* Public Routes */}
                 <Route path="/" element={<LandingPage />} />
@@ -86,6 +105,12 @@ export const App: React.FC = () => {
                 <Route path="/login" element={<Login />} />
                 <Route path="/signup" element={<Signup />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+                <Route path="/judging" element={<ProtectedRoute><JudgeAssignments /></ProtectedRoute>} />
+                <Route path="/judging/:id" element={<ProtectedRoute><JudgeWorkspace /></ProtectedRoute>} />
+                <Route path="/assessments/:id" element={<ProtectedRoute><AssessmentPage /></ProtectedRoute>} />
+                <Route path="/organizer/integrations/university" element={<ProtectedRoute allowedRoles={['organizer', 'admin']}><UniversityIntegration /></ProtectedRoute>} />
+                <Route path="/privacy" element={<ProtectedRoute><PrivacyPage /></ProtectedRoute>} />
 
                 {/* Participant Protected Routes (Dynamic /participants/:username + legacy /participant/*) */}
                 <Route
@@ -243,6 +268,10 @@ export const App: React.FC = () => {
                   }
                 />
                 <Route
+                  path="/organizer/events/:eventId/competition"
+                  element={<ProtectedRoute allowedRoles={['organizer', 'admin']}><CompetitionOrganizer /></ProtectedRoute>}
+                />
+                <Route
                   path="/organizer/events/:eventId/submissions"
                   element={
                     <ProtectedRoute allowedRoles={['organizer', 'admin']}>
@@ -304,6 +333,8 @@ export const App: React.FC = () => {
                 {/* Fallback */}
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
+              </Suspense>
+              </PageErrorBoundary>
             </main>
             <MobileBottomNav />
             <Footer />
@@ -311,7 +342,6 @@ export const App: React.FC = () => {
         </Router>
       </AuthProvider>
     </ThemeProvider>
-  );
-};
+);
 
 export default App;
