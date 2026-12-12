@@ -1,10 +1,10 @@
-# NexusGate — Events, Hackathons & Verified Access
+# NexusGate 2.0 — Events, Hackathons & Verified Access
 
 <div align="center">
-  <img src="frontend/public/logo.png" alt="NexusGate Logo" width="460" />
-  <p><strong>A Student-First Platform for Hyperlocal Events, Hackathons, Gate QR Passes, and AI-Assisted Sponsor Certificates</strong></p>
+  <img src="frontend/public/favicon.svg" alt="NexusGate mark" width="64" height="64" />
+  <p><strong>A platform for campus events, verified attendance, and evidence-based hackathon evaluation</strong></p>
 
-  [![Live Demo](https://img.shields.io/badge/🌐_Live_Demo-innovators--gamma.vercel.app-11468C?style=for-the-badge&logo=vercel&logoColor=white)](https://innovators-gamma.vercel.app/)
+  [![Hosted Site](https://img.shields.io/badge/🌐_Live_Demo-innovators--gamma.vercel.app-11468C?style=for-the-badge&logo=vercel&logoColor=white)](https://innovators-gamma.vercel.app/)
 
   <br />
 
@@ -17,21 +17,21 @@
   [![Render](https://img.shields.io/badge/Deployment-Render_+_Vercel-46E3B7?logo=render&logoColor=white)](https://render.com/)
 
   <br />
-  <p>🔗 <strong>Live Production URL:</strong> <a href="https://innovators-gamma.vercel.app/">https://innovators-gamma.vercel.app/</a></p>
+  <p>🔗 <strong>Hosted site</strong> <a href="https://innovators-gamma.vercel.app/">https://innovators-gamma.vercel.app/</a></p>
 </div>
 
 ---
 
-## 👋 What Is NexusGate? (Plain-English Overview)
+## What NexusGate does
 
-**NexusGate** is a full-stack web platform built for **students, campus communities, and event organizers** to run **Events** (meetups, workshops, summits) and **Hackathons** end-to-end in one place.
+NexusGate brings campus events and hackathon evaluation into one platform for students, campus communities, organizers, and judges.
 
-If you are new to this project, here is the core idea in 4 simple steps:
+1. Organizers publish events and hackathons with registration details, venue maps, and optional sponsor branding.
+2. Students discover opportunities, register, and receive a digital QR pass. Organizers scan the pass to verify attendance and issue certificates for eligible events.
+3. Registered hackathon participants complete a guided project submission in English or Marathi. They can save fields and a pitch deck on their device, resume offline, and submit when they reconnect.
+4. Judges score submissions independently before seeing available analysis findings. Organizers review the evidence, record a decision, and publish the assessment. Students can read their feedback and request a review.
 
-1. **Organizers create Events or Hackathons** (with venue map pins, prize pools, tracks, sponsors, and custom cover images).
-2. **Students discover & register** on `/events` or `/hackathons` and are immediately taken to their **Digital Gate QR Pass**.
-3. **At the venue gate**, Organizers open the **Gate QR Scanner** to scan the student's QR pass—recording verified attendance, preventing duplicate scans, awarding **+10 EventCoins**, and issuing a **custom sponsor-branded PDF Certificate**.
-4. **For Hackathons**, registered participants submit their **GitHub repo, live prototype URL, and PPT/PDF pitch deck**—an **AI Judge Agent** reads their `README.md` & PPT to write a **70–80 word executive summary** for the organizer, and official results are published only after the organizer reviews all submissions.
+The [competition implementation guide](docs/competition-rules-implementation.md) covers the native Round Builder, qualification, and the updated interface. The [NexusGate 2.0 pilot guide](docs/nexusgate-2-pilot.md) walks through the full evaluation workflow and documents its current scope.
 
 ---
 
@@ -39,11 +39,12 @@ If you are new to this project, here is the core idea in 4 simple steps:
 
 The navbar and screens automatically adapt depending on who is signed in:
 
-| Role | What They See & Can Do | Personalized URL Pattern |
+| Role | What They See & Can Do | Key routes |
 |---|---|---|
-| **Student / Participant** | Browse **Events** & **Hackathons**, register to get a **Gate QR Pass**, submit hackathon projects (after registering), view **Certificates**, and earn **EventCoins** & badges. | `/participants/<name>` (e.g. `/participants/jagriti`) |
-| **Organizer** | **Dashboard**, **Add Event / Hackathon**, **Gate QR Scanner**, **AI & HITL Decision Center**, **Custom Certificate Studio**, and **Hackathon Judge Standings**. | `/organizer/<name>` (e.g. `/organizer/marcus`) |
-| **Admin (Developer Only)** | Platform metrics, user role management, event moderation, and audit logs. Hidden from public/student UI and accessible directly by URL. | `/admin/<name>` (e.g. `/admin/prashant`) |
+| **Student / Participant** | Discover opportunities, register, access QR passes and certificates, submit versioned projects, manage analysis consent, and read or appeal published assessments. | `/participants/:username`, `/privacy`, `/assessments/:id` |
+| **Assigned judge** | Open assigned submissions, score against the event rubric, and inspect available findings after saving an independent assessment. | `/judging`, `/judging/:id` |
+| **Organizer** | Run events and gate check-in, approve certificate proposals, configure hackathon rounds and rubrics, assign judges, publish results, and respond to appeals. | `/organizer/:username`, `/organizer/events/:eventId/competition` |
+| **Admin** | View platform metrics, manage user roles, moderate events, and inspect audit logs. | `/admin/:username` |
 
 ---
 
@@ -53,6 +54,7 @@ The navbar and screens automatically adapt depending on who is signed in:
 - **Separate Discovery Tabs & Routes**: Browse community meetups and workshops on `/events`, or 24–48 hour build sprints on `/hackathons`.
 - **Hackathon-Specific Details**: Team size (`min–max`), prize pool, problem tracks, judging criteria, and official sponsors.
 - **Curated Catalog Importer**: Pre-loaded with curated hackathons & meetups (plus a one-click **"Sync Hackathons & Meetups"** importer in the Organizer Dashboard).
+- **Discovery filters** support eligibility keywords, entry fees, participation formats, event languages, accessibility information, and registration deadlines. Students can save opportunities and switch between list, grid, calendar, and map views.
 - **Interactive Maps**: OpenStreetMap + Leaflet map views with "Near Me" radius filtering (5–50 km).
 
 ### 2. Gate QR Passes & Anti-Fraud Gate Scanner
@@ -69,55 +71,41 @@ The navbar and screens automatically adapt depending on who is signed in:
 ### 4. Human-in-the-Loop (HITL) Decision Center
 - Independent AI agents (`CertificateDesignAgent`, `EventReadinessAgent`, `BatchIssuanceAgent`) never apply changes silently—every proposal is queued in `/organizer/ai-studio` as `pending_approval` with the agent's reasoning trace and confidence score until the organizer explicitly clicks **Approve**, **Tweak & Approve**, or **Reject**.
 
-### 5. Hackathon Submissions & AI Summary + Publish Gate
-- **Registration Required First**: Only registered hackathon participants can unlock the project submission form.
-- **Participant Access**: Participants can submit and update their **Project Title, Team Name, Track, Tech Stack, GitHub URL, Live Prototype URL, and PPT/PDF pitch deck**—without seeing raw judging scores beforehand.
-- **70–80 Word AI Summary for Organizers**: The Judge Agent fetches the GitHub `README.md`, inspects the prototype/PPT/deadline/track rules, and writes a **70–80 word executive summary** for the organizer.
-- **Publish After All Reviews**: Organizers review each entry on `/organizer/events/:eventId/submissions` and click **Publish Official Results**—which unlocks only after every submission has been reviewed.
+### 5. Hackathon submissions and evaluation
+
+- **Round Builder** supports up to 30 rounds with their own deadlines, artifact requirements, rubrics, judge counts, and qualification policies. Start with Pitch Deck, Live Demo, and Grand Finale, or add a Technical Review for a four-round format. Organizers approve each shortlist before qualified participants can enter the next round.
+- **Guided submission** collects the artifacts required by the selected round. Drafts are saved in IndexedDB, including attached decks. Each official submission creates an immutable version, and retrying can reuse the same submission request.
+- **Consent-controlled evidence** comes from a submitted public GitHub commit and text extracted from uploaded PDFs or PPTX decks. Students can withdraw analysis permission in the privacy workspace. Judges can complete reviews manually, and uploaded decks use access-controlled MongoDB GridFS.
+- **Independent scoring** lets judges record their assessment before seeing automated findings. Organizers can configure final-round or weighted cumulative scoring, assign judges, and record corrections with reasons. Optional local Ollama guidance uses evidence metadata to suggest review actions.
+- **Publication and appeals** require an organizer decision for every submission. Students receive the official score, criterion breakdown where available, and feedback. They can request a review, and the organizer can respond in the assessment workspace.
 
 ### 6. EventCoins, Leaderboards, Galleries & Auth
 - **Gamification**: +10 EventCoins per verified gate check-in, milestone badges, and opt-in leaderboard.
 - **Web Photo Galleries**: Organizers upload event albums; attendees view them in a full-screen lightbox without heavy email attachments.
 - **Authentication**: Email/password, self-service password reset, and **"Continue with Google"** via Firebase Auth.
 
+### 7. Demo university integration
+
+Organizers can import a synthetic student roster at `/organizer/integrations/university`. Repeat imports reuse existing records for that organizer.
+
 ---
 
-## 🏛️ System Architecture
+## System architecture
 
 ```mermaid
 flowchart TD
-    subgraph Client["Frontend (React 19 + TypeScript + Vite)"]
-        UI["Student, Organizer & Admin Views"]
-        Map["Leaflet + OpenStreetMap"]
-        Scanner["html5-qrcode Gate Scanner"]
-        FB["Firebase Google Sign-In"]
-    end
-
-    subgraph Server["Backend (Node.js + Express + TypeScript)"]
-        API["Express REST API"]
-        Auth["JWT + Role Middleware"]
-        CertAgent["Independent Certificate Agent + PDFKit"]
-        JudgeAgent["Hackathon Judge & README/PPT Summarizer"]
-        HITL["Human-in-the-Loop Decision Queue"]
-    end
-
-    subgraph Data["Storage & External Services"]
-        DB[("MongoDB Atlas / In-Memory MongoDB")]
-        Uploads["Local Uploads (Certificates & PPT Decks)"]
-        Gemini["Optional Gemini API (Deterministic Fallback Built-In)"]
-    end
-
-    UI -->|REST JSON| API
-    FB -->|Google ID Token| API
-    API --> Auth
-    Auth --> CertAgent
-    Auth --> JudgeAgent
-    Auth --> HITL
-    CertAgent --> Gemini
-    JudgeAgent --> Gemini
-    CertAgent --> Uploads
-    JudgeAgent --> Uploads
-    API --> DB
+    UI["React and Vite web app"] --> API["Express API and access checks"]
+    UI --> Drafts[("IndexedDB project drafts")]
+    API --> Events["Registration, QR attendance and certificates"]
+    API --> Review["Project versions, judge review and publication"]
+    Events --> Mongo[("MongoDB")]
+    Review --> Mongo
+    Review --> GridFS[("Private pitch deck storage in GridFS")]
+    Mongo --> Worker["Persistent evaluation worker"]
+    GridFS --> Worker
+    Worker --> GitHub["Public GitHub commit"]
+    Worker --> Ollama["Optional local Ollama review guidance"]
+    Worker --> Mongo
 ```
 
 ---
@@ -133,7 +121,10 @@ flowchart TD
 | **Attendance** | Verified gate check-in timestamps (prevents duplicate scans) |
 | **CertificateTemplate** | Custom theme, unified font, sponsor logos, & HITL approval state |
 | **Certificate** | Issued participant PDF certificates with verification serial & QR |
-| **HackathonSubmission** | Team GitHub/prototype/PPT submissions, rule checks, 70–80 word AI summary, & organizer review |
+| **HackathonSubmission** | Project version history, assigned judges, independent reviews, evidence corrections, official decisions, and appeals |
+| **Consent** | Project analysis permission and revision history |
+| **PitchArtifact / EvaluationRun** | Private deck metadata and persistent analysis jobs with source references |
+| **UniversityImport** | Synthetic roster records scoped to the importing organizer |
 | **AgentDecision** | Persistent Human-in-the-Loop queue (`pending_approval`, `approved`, `rejected`) |
 | **PhotoAlbum / CoinTransaction / Notification / AuditLog** | Event galleries, coin ledger, notifications, and security audit trail |
 
@@ -142,7 +133,8 @@ flowchart TD
 ## 🚀 Running Locally (PC & Mobile on Same Wi-Fi)
 
 ### 1. Prerequisites
-- **Node.js** v18+
+
+- **Node.js** 22.13 or newer
 - **npm** and **Git**
 
 ### 2. Install Dependencies
@@ -151,34 +143,52 @@ git clone https://github.com/prashantsky25-design/Innovators_Shreya_Tiwari.git
 cd Innovators_Shreya_Tiwari
 
 # Install backend & frontend packages
-cd backend && npm install
-cd ../frontend && npm install
+npm ci --prefix backend
+npm ci --prefix frontend
 ```
 
 ### 3. Environment Variables (Optional for Local Dev)
-Create `backend/.env` if you want persistent MongoDB Atlas or Gemini AI (leave `MONGODB_URI` blank to auto-start an embedded in-memory MongoDB with pre-seeded demo data):
+Create `backend/.env` to set a database URI or override the local Ollama model. Ollama handles batch judging, optional evidence suggestions, and certificate design guidance. When `MONGODB_URI` is blank, development uses a local MongoDB instance. A fresh development database receives sample data.
+
 ```env
 PORT=5000
 NODE_ENV=development
 MONGODB_URI=
 JWT_SECRET=elevate_super_secure_jwt_dev_secret_2026
 FRONTEND_URL=http://localhost:5173
-GEMINI_API_KEY=
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=qwen2.5:1.5b
 ```
+
+### Local AI judging
+
+Install [Ollama for Linux](https://docs.ollama.com/linux). Start the local server with the following command if you run it manually.
+
+```bash
+OLLAMA_NO_CLOUD=1 OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 ollama serve
+```
+
+In another terminal, download the default model once.
+
+```bash
+ollama pull qwen2.5:1.5b
+```
+
+The backend connects to Ollama on the same machine. Model inference works offline after the download. Fetching optional GitHub evidence still needs internet access. Participants grant local scoring permission in **Privacy**. Organizers choose **Start AI judging** in the competition round, review the resulting scores and shortlist, and approve publication. With AI unavailable, manual judging remains available.
 
 ### 4. Start Both Servers
 ```bash
 # Terminal 1: Backend API (http://localhost:5000)
-cd backend
-npm run dev
+npm run dev:backend
 
 # Terminal 2: Frontend App (http://localhost:5173 & LAN IP)
-cd frontend
-npm run dev
+npm run dev:frontend
 ```
 
 - **PC Browser**: `http://localhost:5173/`
 - **Mobile Phone (same Wi-Fi)**: Open the `Network: http://<YOUR_PC_IP>:5173/` URL printed by Vite (Vite automatically proxies `/api` and `/uploads` to your local backend on port `5000`).
+
+To verify offline reloads, run `npm run build` and `npm start` from the repository root, then open `http://localhost:5000`. The production build registers the service worker.
 
 ---
 
@@ -195,14 +205,17 @@ npm run dev
 
 ## ☁️ Production Deployment
 
+These settings describe how to deploy the code in this branch. The hosted URL identifies the existing deployment.
+
 - **Frontend (Vercel)**: [https://innovators-gamma.vercel.app/](https://innovators-gamma.vercel.app/)
   - Root directory: `frontend`
   - Env var: `VITE_API_URL=https://your-backend.onrender.com`
 - **Backend (Render)**:
   - Root directory: `backend`
-  - Build command: `npm install && npm run build`
+  - Build command: `npm ci && npm run build`
   - Start command: `npm start`
-  - Env vars: `NODE_ENV=production`, `PORT=10000`, `MONGODB_URI`, `JWT_SECRET`, `FRONTEND_URL=https://innovators-gamma.vercel.app`, and optional `GEMINI_API_KEY`.
+  - Configure `NODE_ENV=production`, `PORT=10000`, `FRONTEND_URL`, a persistent `MONGODB_URI`, and a random `JWT_SECRET` of at least 32 characters.
+  - Batch AI scoring requires Ollama running on the backend host with the configured local model installed. Production startup skips demo data by default.
   - See [`RENDER_DEPLOYMENT.md`](./RENDER_DEPLOYMENT.md) for full details.
 
 ---

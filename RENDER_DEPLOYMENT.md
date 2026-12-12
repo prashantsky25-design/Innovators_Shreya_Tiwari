@@ -1,12 +1,12 @@
-# Deploying Elevate on Render
+# Deploying NexusGate on Render
 
-This guide provides simple, step-by-step instructions to deploy the complete **Elevate** MERN platform on [Render](https://render.com).
+This guide provides simple, step-by-step instructions to deploy the **NexusGate** application on [Render](https://render.com).
 
 ---
 
 ## Architecture Overview
 
-Elevate is configured as a **unified production full-stack service**:
+NexusGate is configured as a **unified production full-stack service**:
 - The Node/Express backend serves the **REST API** (`/api/*`), handles QR token verification, PDF generation, background queues, and authentication.
 - The same service serves the optimized **React + Vite single-page application** (`frontend/dist`) for all web requests.
 - **Benefits**:
@@ -20,7 +20,8 @@ Elevate is configured as a **unified production full-stack service**:
 
 1. A free [GitHub](https://github.com) or [GitLab](https://gitlab.com) account.
 2. A free [Render](https://render.com) account.
-3. *(Recommended)* A free [MongoDB Atlas](https://www.mongodb.com/cloud/atlas) cluster (or you can use the embedded fallback).
+3. A persistent MongoDB deployment, such as [MongoDB Atlas](https://www.mongodb.com/cloud/atlas).
+4. Node.js 22.13 or newer.
 
 ---
 
@@ -74,7 +75,7 @@ If you prefer to configure manually via the Render UI:
 |---|---|---|
 | `NODE_ENV` | `production` | Enables production optimizations |
 | `PORT` | `10000` | Render default port |
-| `JWT_SECRET` | *(Click "Generate" or enter random string)* | Secret for signing auth tokens |
+| `JWT_SECRET` | *(Click "Generate" or enter random string)* | Random signing secret of at least 32 characters |
 | `JWT_EXPIRES_IN` | `7d` | Token expiry duration |
 | `MONGODB_URI` | `mongodb+srv://<user>:<password>@cluster.mongodb.net/elevate` | Your MongoDB Atlas connection string |
 
@@ -94,7 +95,7 @@ For permanent data storage in production:
 6. Replace `<password>` with your database user password.
 7. Paste this connection string into Render's `MONGODB_URI` environment variable.
 
-*(Note: If no `MONGODB_URI` is provided, Elevate starts an in-memory database automatically with sample demo data!)*
+Production requires `MONGODB_URI`. MongoDB stores submission versions, evaluation jobs, and new pitch decks in private GridFS.
 
 ---
 
@@ -117,8 +118,5 @@ Once Render finishes the build (usually takes ~1–2 minutes):
 1. Open your Render URL: `https://<your-service-name>.onrender.com`.
 2. Check the health check endpoint: `https://<your-service-name>.onrender.com/api/health`.
    - Should return: `{"status":"healthy","service":"Elevate Hyperlocal API","version":"1.0.0"}`
-3. You can log in immediately using the pre-seeded demo accounts:
-   - **Participant**: `participant@eventsphere.io` / `Password123!`
-   - **Organizer**: `organizer@eventsphere.io` / `Password123!`
-   - **Admin**: `admin@eventsphere.io` / `Password123!`
-   *(Or click "Continue with Google" to test instant Google login!)*
+3. Sign in with an account for this environment. Use `SEED_DEMO_DATA=true` only for a dedicated demo deployment that should load seeded accounts and sample data.
+4. Use the [NexusGate 2.0 pilot guide](docs/nexusgate-2-pilot.md) to exercise submission, review, and publication. Batch AI scoring and AI suggestions require a local Ollama process and its model on the backend host. Organizer manual judging is available on deployments without Ollama.
