@@ -40,18 +40,26 @@ export const connectDB = async (): Promise<void> => {
       console.log(`🔄 Connecting to configured MongoDB instance...`);
       if (uri.startsWith('mongodb+srv://')) {
         try {
+          dns.setDefaultResultOrder('ipv4first');
           dns.setServers(['8.8.8.8', '1.1.1.1']);
         } catch {}
       }
     }
 
     await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 30000,
+      serverSelectionTimeoutMS: 20000,
       family: 4,
     });
 
     console.log(`🎉 MongoDB successfully connected: ${mongoose.connection.host}/${mongoose.connection.name}`);
   } catch (err: any) {
+    if (err?.reason?.servers instanceof Map) {
+      for (const [host, desc] of err.reason.servers.entries()) {
+        if (desc?.error) {
+          console.error(`❌ MongoDB shard ${host} error:`, desc.error.message || desc.error);
+        }
+      }
+    }
     if (config.nodeEnv === 'production') throw err;
     console.warn(`⚠️ Failed connecting to primary MongoDB (${err.message}). Falling back to local MongoDB...`);
     try {
