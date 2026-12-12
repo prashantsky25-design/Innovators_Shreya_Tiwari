@@ -2,6 +2,7 @@
   "name": "elevate-monorepo",
   "version": "1.0.0",
   "description": "Elevate - From Connections to Creations",
+  "engines": { "node": ">=22.13.0" },
   "scripts": {
     "render-build": "npm run install:all && npm run build:backend && npm run build:frontend",
     "install:all": "cd backend && npm install && cd ../frontend && npm install",
