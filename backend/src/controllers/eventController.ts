@@ -5,6 +5,9 @@ import { AuthRequest } from '../middleware/auth.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { CertificateTemplate } from '../models/CertificateTemplate.js';
 import { importCuratedCatalog } from '../services/catalogImporterService.js';
+import { HackathonSubmission } from '../models/HackathonSubmission.js';
+import { configuredTracks } from '../services/hackathonTracks.js';
+import { withEvaluationLock, WorkflowError } from '../services/evaluationPolicy.js';
 
 // Helper to slugify title
 const slugify = (text: string) => {
@@ -32,6 +35,11 @@ export const getEvents = async (req: Request, res: Response): Promise<void> => {
       status = 'published',
       featured,
       sort,
+      mode,
+      language,
+      accessibility,
+      eligibility,
+      institution,
     } = req.query;
 
     const filter: any = {};
@@ -47,6 +55,13 @@ export const getEvents = async (req: Request, res: Response): Promise<void> => {
     if (domain && domain !== 'All') {
       filter.domain = domain;
     }
+
+    const literal = (value: unknown) => new RegExp(String(value).slice(0, 150).replace(/[.*+?^{}()|[\]\\]/g, '\\$&'), 'i');
+    if (mode === 'online' || mode === 'in-person' || mode === 'hybrid') filter.participationMode = mode;
+    if (typeof language === 'string' && ['en', 'mr', 'hi', 'or'].includes(language)) filter.participationLanguages = language;
+    if (accessibility === 'true') filter.accessibilityNotes = { $exists: true, $nin: ['', null] };
+    if (typeof eligibility === 'string' && eligibility.trim()) filter.eligibility = literal(eligibility.trim());
+    if (typeof institution === 'string' && /^[a-f0-9]{24}$/i.test(institution)) filter.organizationId = institution;
 
     if (featured === 'true') {
       filter.isFeatured = true;
@@ -72,7 +87,7 @@ export const getEvents = async (req: Request, res: Response): Promise<void> => {
     }
 
     if (search) {
-      const searchRegex = new RegExp(String(search), 'i');
+      const searchRegex = literal(search);
       filter.$or = [
         { title: searchRegex },
         { description: searchRegex },
@@ -102,7 +117,7 @@ export const getEvents = async (req: Request, res: Response): Promise<void> => {
       }
     }
 
-    const sortOrder: any = sort === 'newest' ? { createdAt: -1 } : { startDate: 1 };
+    const sortOrder: any = sort === 'newest' ? { createdAt: -1 } : sort === 'deadline' ? { registrationDeadline: 1 } : { startDate: 1 };
 
     const events = await Event.find(filter)
       .populate('organizerId', 'name email avatarUrl organization')
@@ -164,6 +179,13 @@ export const getEventBySlugOrId = async (req: Request, res: Response): Promise<v
   }
 };
 
+const hackathonFields = ['teamSizeMin', 'teamSizeMax', 'prizePool', 'tracks', 'submissionDeadline', 'judgingCriteria'];
+const editableHackathonFields = (value: unknown) => {
+  if (!value || typeof value !== 'object') return {};
+  return Object.fromEntries(hackathonFields.filter((key) => Object.hasOwn(value, key)).map((key) =>
+    [key, key === 'tracks' ? configuredTracks(value[key]) : value[key]]));
+};
+
 export const createEvent = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     if (!req.user) {
@@ -179,6 +201,9 @@ export const createEvent = async (req: AuthRequest, res: Response): Promise<void
       tags,
       coverImage,
       eligibility,
+      participationMode,
+      participationLanguages,
+      accessibilityNotes,
       startDate,
       endDate,
       registrationDeadline,
@@ -226,6 +251,9 @@ export const createEvent = async (req: AuthRequest, res: Response): Promise<void
       tags: Array.isArray(tags) ? tags : typeof tags === 'string' ? tags.split(',').map((t) => t.trim()) : [],
       coverImage: coverImage || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1200&q=80',
       eligibility: eligibility || 'Open to All',
+      participationMode: participationMode || undefined,
+      participationLanguages,
+      accessibilityNotes,
       startDate: new Date(startDate),
       endDate: new Date(endDate),
       registrationDeadline: new Date(registrationDeadline || startDate),
@@ -247,7 +275,7 @@ export const createEvent = async (req: AuthRequest, res: Response): Promise<void
       certificateTemplateId: certificateTemplateId || undefined,
       galleryEnabled: galleryEnabled !== false,
       sponsors: Array.isArray(sponsors) ? sponsors : [],
-      hackathonDetails: resolvedType === 'hackathon' ? hackathonDetails : undefined,
+      hackathonDetails: resolvedType === 'hackathon' ? editableHackathonFields(hackathonDetails) : undefined,
       customFields: Array.isArray(customFields) ? customFields : [],
       status: status || 'published',
     });
@@ -269,7 +297,7 @@ export const createEvent = async (req: AuthRequest, res: Response): Promise<void
       event,
     });
   } catch (err: any) {
-    res.status(500).json({ success: false, message: err.message });
+    res.status(err instanceof WorkflowError ? err.status : 500).json({ success: false, message: err.message });
   }
 };
 
@@ -288,11 +316,18 @@ export const updateEvent = async (req: AuthRequest, res: Response): Promise<void
       return;
     }
 
-    const updates = { ...req.body };
+    const updates = Object.fromEntries(Object.entries(req.body ?? {}).filter(([key]) =>
+      !key.includes('.') && !key.startsWith('$') &&
+      !['_id', 'organizerId', 'evaluationRubric', 'evaluationRoundCount', 'competition', 'createdAt', 'updatedAt'].includes(key)));
+    for (const [key, value] of Object.entries(editableHackathonFields(updates.hackathonDetails))) {
+      updates[`hackathonDetails.${key}`] = value;
+    }
+    delete updates.hackathonDetails;
+    if (updates.participationMode === '') updates.participationMode = null;
     if (updates.latitude !== undefined && updates.longitude !== undefined) {
       updates.location = {
         type: 'Point',
-        coordinates: [parseFloat(updates.longitude), parseFloat(updates.latitude)],
+        coordinates: [parseFloat(String(updates.longitude)), parseFloat(String(updates.latitude))],
       };
       delete updates.latitude;
       delete updates.longitude;
@@ -302,11 +337,22 @@ export const updateEvent = async (req: AuthRequest, res: Response): Promise<void
     delete updates.registeredCount;
     delete updates.verifiedAttendanceCount;
 
-    const updated = await Event.findByIdAndUpdate(id, updates, { new: true });
+    const save = () => Event.findByIdAndUpdate(id, { $set: updates }, { new: true, runValidators: true });
+    const tracks = updates['hackathonDetails.tracks'];
+    const updated = tracks === undefined ? await save() : await withEvaluationLock(event._id, async () => {
+      const current = await Event.findById(id).select('+competition');
+      if (!current) throw new WorkflowError(404, 'Event not found');
+      if (JSON.stringify(tracks) !== JSON.stringify(current.hackathonDetails?.tracks ?? []) &&
+          (current.competition?.rounds.some((round) => round.status !== 'draft') ||
+           await HackathonSubmission.exists({ eventId: event._id }))) {
+        throw new WorkflowError(409, 'Tracks are locked once a round opens or a project is submitted.');
+      }
+      return save();
+    });
 
     res.json({ success: true, message: 'Event updated successfully', event: updated });
   } catch (err: any) {
-    res.status(500).json({ success: false, message: err.message });
+    res.status(err instanceof WorkflowError ? err.status : 500).json({ success: false, message: err.message });
   }
 };
 

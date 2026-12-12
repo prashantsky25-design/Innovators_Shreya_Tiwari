@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document } from 'mongoose';
+import { competitionSchema, type CompetitionPlan } from '../services/competitionPlan.js';
 
 export interface IRegistrationCustomField {
   fieldName: string;
@@ -29,6 +30,9 @@ export interface IEvent extends Document {
   title: string;
   slug: string;
   description: string;
+  competition?: CompetitionPlan;
+  evaluationRoundCount?: 3 | 4;
+  evaluationRubric?: { version: string; criteria: { key: string; title: string; weight: number }[] };
   eventType: 'event' | 'hackathon';
   organizerId: mongoose.Types.ObjectId;
   organizationId?: mongoose.Types.ObjectId;
@@ -36,6 +40,9 @@ export interface IEvent extends Document {
   tags: string[];
   coverImage: string;
   eligibility: string;
+  participationMode?: 'online' | 'in-person' | 'hybrid';
+  participationLanguages?: string[];
+  accessibilityNotes?: string;
   startDate: Date;
   endDate: Date;
   registrationDeadline: Date;
@@ -70,6 +77,12 @@ const EventSchema = new Schema<IEvent>(
     title: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     description: { type: String, required: true },
+    competition: { type: competitionSchema, select: false },
+    evaluationRoundCount: { type: Number, enum: [3, 4] },
+    evaluationRubric: {
+      version: String,
+      criteria: [{ _id: false, key: String, title: String, weight: Number }],
+    },
     eventType: {
       type: String,
       enum: ['event', 'hackathon'],
@@ -82,6 +95,9 @@ const EventSchema = new Schema<IEvent>(
     tags: [{ type: String, trim: true }],
     coverImage: { type: String, required: true },
     eligibility: { type: String, default: 'Open to All' },
+    participationMode: { type: String, enum: ['online', 'in-person', 'hybrid'] },
+    participationLanguages: { type: [String], default: undefined },
+    accessibilityNotes: { type: String, trim: true, maxlength: 2000 },
     startDate: { type: Date, required: true },
     endDate: { type: Date, required: true },
     registrationDeadline: { type: Date, required: true },

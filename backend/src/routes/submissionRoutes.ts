@@ -1,56 +1,52 @@
 import { Router } from 'express';
 import multer from 'multer';
-import path from 'path';
-import fs from 'fs';
+import path from 'node:path';
+import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import {
-  uploadPptFile,
-  submitHackathonProject,
-  getMySubmissionForEvent,
-  getMyAllSubmissions,
-  getEventSubmissions,
-  rejudgeSubmission,
-  humanReviewSubmission,
-  publishHackathonResults,
+  assignJudge, correctEvidence, downloadPitchDeck, getEventSubmissions, getFinalReport, getJudgeAssignments,
+  getMyAllSubmissions, getMySubmissionForEvent, getReviewWorkspace, getSubmissionVersions,
+  humanReviewSubmission, publishHackathonResults, recordAppeal, recordLiveDemoDecision, rejudgeSubmission,
+  saveIndependentReview, setEventRounds, setEventRubric, submitHackathonProject, uploadPptFile,
 } from '../controllers/submissionController.js';
 import { authenticate, authorize } from '../middleware/auth.js';
-import { config } from '../config/env.js';
+import { deckDirectory, signatures } from '../services/projectArtifacts.js';
 
-const submissionsDir = path.join(config.uploadDir, 'submissions');
-if (!fs.existsSync(submissionsDir)) {
-  fs.mkdirSync(submissionsDir, { recursive: true });
-}
-
-const pptStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, submissionsDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, `deck-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`);
-  },
-});
-
+fs.mkdirSync(deckDirectory, { recursive: true });
 const uploadDeck = multer({
-  storage: pptStorage,
-  limits: { fileSize: 20 * 1024 * 1024 }, // 20 MB
-  fileFilter: (req, file, cb) => {
-    const allowed = ['.ppt', '.pptx', '.pdf'];
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (allowed.includes(ext)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only .ppt, .pptx, or .pdf pitch decks are allowed'));
-    }
+  storage: multer.diskStorage({
+    destination: deckDirectory,
+    filename: (_req, file, callback) => callback(null, randomUUID() + path.extname(file.originalname).toLowerCase()),
+  }),
+  limits: { fileSize: 20 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, callback) => {
+    if (Object.hasOwn(signatures, path.extname(file.originalname).toLowerCase())) callback(null, true);
+    else callback(Object.assign(new Error('Choose a PPT, PPTX or PDF pitch deck.'), { status: 400 }));
   },
 });
-
 const router = Router();
-
-router.post('/upload-ppt', authenticate, uploadDeck.single('ppt'), uploadPptFile);
-router.post('/', authenticate, submitHackathonProject);
-router.get('/my', authenticate, getMyAllSubmissions);
-router.get('/my/:eventId', authenticate, getMySubmissionForEvent);
-router.get('/event/:eventId', authenticate, authorize('organizer', 'admin'), getEventSubmissions);
-router.post('/event/:eventId/publish-results', authenticate, authorize('organizer', 'admin'), publishHackathonResults);
-router.post('/:id/rejudge', authenticate, authorize('organizer', 'admin'), rejudgeSubmission);
-router.post('/:id/human-review', authenticate, authorize('organizer', 'admin'), humanReviewSubmission);
-
+router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
+const managers = authorize('organizer', 'admin');
+router.use(authenticate);
+router.post('/upload-ppt', uploadDeck.single('ppt'), uploadPptFile);
+router.get('/decks/:id', downloadPitchDeck);
+router.post('/', submitHackathonProject);
+router.get('/my', getMyAllSubmissions);
+router.get('/my/:eventId', getMySubmissionForEvent);
+router.get('/judge-assignments', getJudgeAssignments);
+router.get('/event/:eventId', managers, getEventSubmissions);
+router.put('/event/:eventId/rounds', managers, setEventRounds);
+router.put('/event/:eventId/rubric', managers, setEventRubric);
+router.post('/event/:eventId/publish-results', managers, publishHackathonResults);
+router.get('/:id/versions', getSubmissionVersions);
+router.get('/:id/review', getReviewWorkspace);
+router.post('/:id/live-review', recordLiveDemoDecision);
+router.post('/:id/independent-review', saveIndependentReview);
+router.post('/:id/rejudge', managers, rejudgeSubmission);
+router.post('/:id/human-review', managers, humanReviewSubmission);
+router.post('/:id/assign-judge', managers, assignJudge);
+router.post('/:id/evidence-corrections', managers, correctEvidence);
+router.get('/:id/report', getFinalReport);
+router.post('/:id/appeal', recordAppeal);
+router.put('/:id/appeal', managers, recordAppeal);
 export default router;

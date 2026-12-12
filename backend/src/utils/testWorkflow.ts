@@ -40,6 +40,21 @@ const runVerificationTests = async () => {
     if (!targetEvent) throw new Error('Target test event not found in database');
     const initialSeats = targetEvent.remainingSeats;
 
+    // Managing results requires organizer ownership, not a participant registration.
+    const submissionsPath = `${API}/submissions/event/${targetEvent._id}`;
+    const organizerHeaders = { Authorization: `Bearer ${orgToken}` };
+    const [organizerList, participantList, emptyPublish] = await Promise.all([
+      fetch(submissionsPath, { headers: organizerHeaders }),
+      fetch(submissionsPath, { headers: { Authorization: `Bearer ${partToken}` } }),
+      fetch(`${submissionsPath}/publish-results`, { method: 'POST', headers: organizerHeaders }),
+    ]);
+    const publishError = await emptyPublish.json();
+    if (organizerList.status !== 200 || participantList.status !== 403 ||
+        emptyPublish.status !== 400 || publishError.message !== 'No submissions available to publish.') {
+      throw new Error('Submission access or publication checks failed.');
+    }
+    console.log('Organizer submission access and empty publication guard: ✅ PASS');
+
     // 5. Register for Event & Generate QR Ticket Pass
     const regRes = await fetch(`${API}/registrations`, {
       method: 'POST',
@@ -108,9 +123,10 @@ const runVerificationTests = async () => {
       console.log(`[Test 10] Public Certificate Verification: ${verifyData.isValid ? '✅ PASS' : '❌ FAIL'} (Recipient: ${verifyData.certificate.participantName})`);
     }
 
-    console.log('\n🎉 ALL 10 INTEGRATION TESTS COMPLETED SUCCESSFULLY!');
+    console.log('\n🎉 INTEGRATION WORKFLOW COMPLETED');
   } catch (err: any) {
     console.error('❌ Test execution error:', err.message);
+    process.exitCode = 1;
   }
 };
 

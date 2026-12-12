@@ -21,6 +21,13 @@ import rewardRoutes from './routes/rewardRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import agentRoutes from './routes/agentRoutes.js';
+import universityRoutes from './routes/universityRoutes.js';
+import consentRoutes from './routes/consentRoutes.js';
+import { startEvidenceWorker } from './services/evidenceEvaluation.js';
+import { EvaluationRun, ProposedScore } from './models/EvaluationArtifacts.js';
+import { HackathonSubmission, RoundSubmission } from './models/HackathonSubmission.js';
+import { Consent, ScoringConsent } from './models/Consent.js';
+import { startAiJudgingWorker } from './services/aiJudging.js';
 import submissionRoutes from './routes/submissionRoutes.js';
 
 const app = express();
@@ -76,13 +83,15 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/agents', agentRoutes);
 app.use('/api/submissions', submissionRoutes);
+app.use('/api/consents', consentRoutes);
+app.use('/api/integrations/university', universityRoutes);
 
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'healthy',
     timestamp: new Date().toISOString(),
-    service: 'Elevate Hyperlocal API',
-    version: '1.0.0',
+    service: 'NexusGate Events & Hackathons API',
+    version: '2.0.0',
   });
 });
 
@@ -118,9 +127,15 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 
 const startServer = async () => {
   try {
+    if (config.nodeEnv === 'production' && (!process.env.JWT_SECRET || config.jwtSecret.length < 32)) {
+      throw new Error('Set a production JWT_SECRET of at least 32 characters.');
+    }
     await connectDB();
-    await seedInitialData();
+    if (config.nodeEnv !== 'production' || process.env.SEED_DEMO_DATA === 'true') await seedInitialData();
     await initQueue(handleBackgroundJob);
+    await Promise.all([HackathonSubmission.init(), RoundSubmission.init(), EvaluationRun.init(), ProposedScore.init(), Consent.init(), ScoringConsent.init()]);
+    const stopEvidenceWorker = startEvidenceWorker();
+    const stopAiJudging = startAiJudgingWorker();
 
     app.listen(config.port, '0.0.0.0', () => {
       console.log(`=======================================================`);
@@ -130,6 +145,8 @@ const startServer = async () => {
     });
 
     const gracefulShutdown = async () => {
+      stopEvidenceWorker();
+      stopAiJudging();
       await disconnectDB().catch(() => {});
       process.exit(0);
     };
