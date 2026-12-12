@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../services/api.js';
 import { NotificationItem } from '../../types/index.js';
-import { Bell, CheckCheck, QrCode, Award, Coins, Calendar, Image as ImageIcon } from 'lucide-react';
+import { Bell, CheckCheck, QrCode, Award, Coins, Image as ImageIcon } from 'lucide-react';
 
 export const NotificationsPage: React.FC = () => {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -51,12 +51,12 @@ export const NotificationsPage: React.FC = () => {
     <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">In-App Notifications</h1>
+          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Notifications</h1>
           <p className="text-xs text-slate-500">Real-time alerts for registrations, tickets, check-ins, and certificates</p>
         </div>
         <button
           onClick={handleMarkAllRead}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:border-indigo-500 text-slate-700 dark:text-slate-300"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:border-indigo-500 text-slate-700 dark:text-slate-300"
         >
           <CheckCheck className="w-3.5 h-3.5" />
           Mark all as read
@@ -64,17 +64,17 @@ export const NotificationsPage: React.FC = () => {
       </div>
 
       {loading ? (
-        <div className="space-y-3 animate-pulse">
+        <div className="space-y-3">
           {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="h-16 bg-slate-200 dark:bg-slate-800 rounded-2xl" />
+            <div key={n} className="h-16 bg-slate-200 dark:bg-slate-800 rounded" />
           ))}
         </div>
       ) : notifications.length === 0 ? (
-        <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+        <div className="p-12 text-center bg-white dark:bg-slate-900 rounded border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-500">
           No notifications yet.
         </div>
       ) : (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-800 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
           {notifications.map((notif) => (
             <div
               key={notif._id}
@@ -82,7 +82,7 @@ export const NotificationsPage: React.FC = () => {
                 !notif.isRead ? 'bg-indigo-50/50 dark:bg-indigo-950/20' : ''
               }`}
             >
-              <div className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 shrink-0 mt-0.5">
+              <div className="p-2 rounded bg-slate-100 dark:bg-slate-800 shrink-0 mt-0.5">
                 {getIcon(notif.type)}
               </div>
               <div className="flex-1 space-y-1">

@@ -1,20 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useLocale } from '../../context/LocaleContext.js';
+import type { Competition } from '../../types/competition.js';
+import type { EventItem } from '../../types/index.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { api } from '../../services/api.js';
-import {
-  Calendar,
-  Award,
-  Coins,
-  QrCode,
-  ArrowRight,
-  ShieldCheck,
-  Sparkles,
-  ExternalLink,
-} from 'lucide-react';
+import { Calendar, Coins, QrCode, ShieldCheck } from 'lucide-react';
 
 export const ParticipantDashboard: React.FC = () => {
   const { user } = useAuth();
+  const { locale, t } = useLocale();
+  const [competitions, setCompetitions] = useState<{ event: EventItem; competition: Competition | null }[]>();
+  const [competitionError, setCompetitionError] = useState(false);
   const [registrations, setRegistrations] = useState<any[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,120 +34,64 @@ export const ParticipantDashboard: React.FC = () => {
     fetchDashboardData();
   }, []);
 
+  useEffect(() => {
+    if (loading) return;
+    let active = true;
+    const hackathons: EventItem[] = registrations.filter((registration) => registration.status !== 'cancelled' &&
+      registration.eventId && (registration.eventId.eventType === 'hackathon' || registration.eventId.domain === 'Hackathons'))
+      .map((registration) => registration.eventId).slice(0, 6);
+    Promise.allSettled(hackathons.map(async (event) => ({ event, competition: (await api.getCompetition(event._id)).competition })))
+      .then((results) => {
+        if (!active) return;
+        setCompetitions(results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []));
+        setCompetitionError(results.some((result) => result.status === 'rejected'));
+      });
+    return () => { active = false; };
+  }, [registrations, loading]);
+
   const upcomingPasses = registrations.filter((r) => r.status === 'registered' && r.ticket);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Profile Header Bar */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-r from-indigo-900 via-indigo-800 to-indigo-950 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-        <div className="flex items-center gap-4">
-          {user?.avatarUrl ? (
-            <img src={user.avatarUrl} alt={user.name} className="w-16 h-16 rounded-2xl object-cover border-2 border-indigo-400" />
-          ) : (
-            <div className="w-16 h-16 rounded-2xl bg-indigo-600 border-2 border-indigo-400 text-white font-extrabold text-2xl flex items-center justify-center">
-              {user?.name?.charAt(0)}
-            </div>
-          )}
-          <div className="space-y-1">
-            <h1 className="text-2xl font-extrabold tracking-tight">{user?.name}</h1>
-            <p className="text-xs text-indigo-200">
-              {user?.organization || 'Hyperlocal Community Member'} • {user?.email}
-            </p>
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {user?.interests?.map((tag) => (
-                <span key={tag} className="text-[10px] px-2 py-0.5 rounded-md bg-indigo-700/60 text-indigo-100">
-                  {tag}
-                </span>
-              ))}
-            </div>
-          </div>
+    <div className="civic-container civic-workspace">
+      <header className="page-heading">
+        <div>
+          <h1>{user?.name}</h1>
+          {user?.organization && <p>{user.organization}</p>}
         </div>
+        <Link className="civic-button" to="/participant/profile">{t('Profile settings', 'प्रोफाइल सेटिंग्ज')}</Link>
+      </header>
+      <dl className="stat-list">
+        <div><dt><Link className="dashboard-link" to="/participant/tickets">{t('Upcoming passes', 'आगामी प्रवेशपत्रे')}</Link></dt><dd>{upcomingPasses.length}</dd></div>
+        <div><dt><Link className="dashboard-link" to="/participant/history">{t('Verified check-ins', 'पडताळलेली उपस्थिती')}</Link></dt><dd>{user?.eventsAttendedCount || 0}</dd></div>
+        <div><dt><Link className="dashboard-link" to="/participant/rewards">{t('EventCoins balance', 'इव्हेंट कॉइन्स शिल्लक')}</Link></dt><dd>{user?.eventCoinsBalance || 0}</dd></div>
+        <div><dt><Link className="dashboard-link" to="/participant/rewards">{t('Badges', 'बॅज')}</Link></dt><dd>{user?.badges?.length || 0}</dd></div>
+      </dl>
 
-        {/* Attendance Counter Button */}
-        <Link
-          to="/participant/history"
-          className="w-full md:w-auto group px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 transition-all text-center sm:text-right"
-        >
-          <div className="text-xs text-indigo-200 uppercase tracking-wider font-semibold">
-            Verified Events Attended
-          </div>
-          <div className="text-3xl font-extrabold text-emerald-400 group-hover:scale-105 transition-transform">
-            {user?.eventsAttendedCount || 0}
-          </div>
-          <div className="text-[10px] text-indigo-300 mt-0.5">Click to view complete history →</div>
-        </Link>
-      </div>
-
-      {/* KPI Stats Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        {/* Events Attended */}
-        <Link
-          to="/participant/history"
-          className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-indigo-400 transition-all space-y-2"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Attended Events</span>
-            <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600">
-              <Calendar className="w-4 h-4" />
+      <section className="workspace-section">
+        <header><h2>{t('Your competitions', 'तुमच्या स्पर्धा')}</h2></header>
+        {!competitions && <p role="status">{t('Loading your rounds…', 'तुमच्या फेऱ्या लोड होत आहेत…')}</p>}
+        {competitionError && <p role="status">{t('Some competition details are unavailable.', 'काही स्पर्धांची माहिती उपलब्ध नाही.')}</p>}
+        {competitions?.length === 0 && !competitionError && <Link className="civic-text-link" to="/hackathons">{t('Explore hackathons', 'हॅकाथॉन शोधा')}</Link>}
+        {competitions && <ul className="civic-evaluation-list">{competitions.map(({ event, competition }) => {
+          const next = competition?.rounds.find((round) => round.canSubmit) ??
+            competition?.rounds.find((round) => round.eligible && round.status !== 'published');
+          const published = [...(competition?.rounds ?? [])].reverse().find((round) => round.outcome && round.submissionId);
+          const target = next ? `/hackathons/${event.slug || event._id}?round=${encodeURIComponent(next.id)}#submission-title`
+            : `/hackathons/${event.slug || event._id}`;
+          return <li key={event._id}>
+            <div><strong>{event.title}</strong>
+              {next && <p>{next.title} · {next.canSubmit ? t('Ready to submit', 'सादर करण्यासाठी तयार') : t('Check round status', 'फेरीची स्थिती पहा')}</p>}
+              {next?.submissionDeadline && <time className="civic-kicker" dateTime={next.submissionDeadline}>{new Intl.DateTimeFormat(locale === 'mr' ? 'mr-IN' : 'en-IN', {
+                dateStyle: 'medium', timeStyle: 'short',
+              }).format(new Date(next.submissionDeadline))}</time>}
             </div>
-          </div>
-          <div className="text-2xl font-extrabold text-slate-900 dark:text-white">
-            {user?.eventsAttendedCount || 0}
-          </div>
-          <div className="text-[11px] text-slate-400">Verified via on-site QR</div>
-        </Link>
-
-        {/* Upcoming Passes */}
-        <Link
-          to="/participant/tickets"
-          className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-indigo-400 transition-all space-y-2"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Upcoming Tickets</span>
-            <div className="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600">
-              <QrCode className="w-4 h-4" />
+            <div className="civic-actions">
+              <Link className="civic-button" to={target}>{t('Open competition', 'स्पर्धा उघडा')}</Link>
+              {published && <Link className="civic-text-link" to={`/assessments/${published.submissionId}`}>{t('Published feedback', 'प्रकाशित अभिप्राय')}</Link>}
             </div>
-          </div>
-          <div className="text-2xl font-extrabold text-slate-900 dark:text-white">
-            {upcomingPasses.length}
-          </div>
-          <div className="text-[11px] text-slate-400">Ready for scan at gate</div>
-        </Link>
-
-        {/* EventCoins Wallet */}
-        <Link
-          to="/participant/rewards"
-          className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-indigo-400 transition-all space-y-2"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">EventCoins Balance</span>
-            <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-500">
-              <Coins className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-extrabold text-amber-500">
-            {user?.eventCoinsBalance || 0}
-          </div>
-          <div className="text-[11px] text-slate-400">Total earned: {user?.totalCoinsEarned || 0}</div>
-        </Link>
-
-        {/* Badges */}
-        <Link
-          to="/participant/rewards"
-          className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-indigo-400 transition-all space-y-2"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Badges Unlocked</span>
-            <div className="p-2 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600">
-              <Award className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-extrabold text-purple-600 dark:text-purple-400">
-            {user?.badges?.length || 0}
-          </div>
-          <div className="text-[11px] text-slate-400">Milestones achieved</div>
-        </Link>
-      </div>
+          </li>;
+        })}</ul>}
+      </section>
 
       {/* Next Upcoming Digital Ticket Pass */}
       <div className="space-y-4">
@@ -168,11 +109,11 @@ export const ParticipantDashboard: React.FC = () => {
         </div>
 
         {upcomingPasses.length === 0 ? (
-          <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-3">
+          <div className="p-8 rounded bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-3">
             <p className="text-xs text-slate-500">You don't have any upcoming registered events.</p>
             <Link
               to="/events"
-              className="inline-block px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold"
+              className="inline-block px-4 py-2 rounded bg-indigo-600 text-white text-xs font-semibold"
             >
               Discover Local Events
             </Link>
@@ -182,7 +123,7 @@ export const ParticipantDashboard: React.FC = () => {
             {upcomingPasses.map((reg) => (
               <div
                 key={reg._id}
-                className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between gap-4"
+                className="p-5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4"
               >
                 <div className="space-y-1.5 flex-1">
                   <div className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase">
@@ -204,7 +145,7 @@ export const ParticipantDashboard: React.FC = () => {
                   <img
                     src={reg.ticket.qrDataUrl}
                     alt="Ticket QR"
-                    className="w-24 h-24 rounded-xl bg-white p-1 border border-slate-200 dark:border-slate-700 shadow-xs shrink-0"
+                    className="w-24 h-24 rounded bg-white p-1 border border-slate-200 dark:border-slate-700 shrink-0"
                   />
                 )}
               </div>
@@ -229,11 +170,11 @@ export const ParticipantDashboard: React.FC = () => {
         </div>
 
         {history.length === 0 ? (
-          <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
+          <div className="p-8 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
             No verified attendance recorded yet. Attend an event and get your QR code scanned!
           </div>
         ) : (
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-800 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
             {history.slice(0, 3).map((rec) => (
               <div key={rec._id} className="p-4 sm:p-5 flex items-center justify-between gap-4">
                 <div className="space-y-1">
@@ -253,7 +194,7 @@ export const ParticipantDashboard: React.FC = () => {
                       href={rec.certificate.pdfPath}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-100 transition-colors"
+                      className="px-3 py-1.5 rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-100 transition-colors"
                     >
                       Certificate
                     </a>
@@ -261,7 +202,7 @@ export const ParticipantDashboard: React.FC = () => {
                   {rec.eventId?.slug && (
                     <Link
                       to={`/events/${rec.eventId.slug}/gallery`}
-                      className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200 transition-colors"
+                      className="px-3 py-1.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200 transition-colors"
                     >
                       Photos
                     </Link>

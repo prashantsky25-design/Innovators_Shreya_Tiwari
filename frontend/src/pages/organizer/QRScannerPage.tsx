@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api.js';
 import { QRScannerModal } from '../../components/QRScannerModal.js';
 import { EventItem } from '../../types/index.js';
-import { QrCode, CheckCircle2, Users, ArrowLeft, RefreshCw } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 
 export const QRScannerPage: React.FC = () => {
   const [events, setEvents] = useState<EventItem[]>([]);
@@ -45,19 +45,13 @@ export const QRScannerPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="civic-container civic-workspace">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="page-heading">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-            <QrCode className="w-4 h-4" />
-            Live Check-in Terminal
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            QR Ticket Scanner
-          </h1>
+          <h1>QR ticket scanner</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Scan attendee digital passes with high-frequency camera detection and atomic verification
+            Choose an event, then scan a pass or enter its ticket code.
           </p>
         </div>
 
@@ -65,12 +59,13 @@ export const QRScannerPage: React.FC = () => {
         {events.length > 0 && (
           <div className="w-full sm:w-72">
             <label className="text-[11px] font-semibold text-slate-500 mb-1 block">
-              Active Check-In Event:
+              Event
             </label>
             <select
+              aria-label="Check-in event"
               value={selectedEventId}
               onChange={(e) => setSelectedEventId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
+              className="w-full px-3 py-2 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
             >
               {events.map((ev) => (
                 <option key={ev._id} value={ev._id}>
@@ -85,19 +80,19 @@ export const QRScannerPage: React.FC = () => {
       {/* Live Turnout Metrics */}
       {liveAttendanceData && (
         <div className="grid grid-cols-3 gap-4">
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
+          <div className="p-4 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
             <div className="text-xs text-slate-500">Registered</div>
             <div className="text-2xl font-bold text-slate-900 dark:text-white">
               {liveAttendanceData.totalRegistered}
             </div>
           </div>
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
+          <div className="p-4 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
             <div className="text-xs text-slate-500">Verified Attended</div>
             <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
               {liveAttendanceData.totalAttended}
             </div>
           </div>
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
+          <div className="p-4 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
             <div className="text-xs text-slate-500">Live Turnout</div>
             <div className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">
               {liveAttendanceData.turnoutRate}%
@@ -114,7 +109,7 @@ export const QRScannerPage: React.FC = () => {
 
       {/* Recent Scans Live Feed */}
       {recentScans.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+        <div className="bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-800 p-6 space-y-4">
           <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-500" />
             Recent Scans in This Session

@@ -3,13 +3,11 @@ import { useParams, Link } from 'react-router-dom';
 import { api, resolveAssetUrl } from '../../services/api.js';
 import { HackathonSubmissionItem } from '../../types/index.js';
 import {
-  Users,
   Search,
   Download,
   CheckCircle2,
   Clock,
   ArrowLeft,
-  Mail,
   QrCode,
   Building,
   Calendar,
@@ -119,7 +117,7 @@ export const ManageRegistrationsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Attendee Registrations
+            Registrations
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Total {registrations.length} registered participants
@@ -129,21 +127,21 @@ export const ManageRegistrationsPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <Link
             to={`/organizer/events/${eventId}/submissions`}
-            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#F2BC79]/25 hover:bg-[#F2BC79]/40 border border-[#F2BC79]/50 text-[#11468C] dark:text-[#F2BC79] font-bold text-xs shadow-sm transition-all cursor-pointer"
+            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded bg-[#F2BC79]/25 hover:bg-[#F2BC79]/40 border border-[#F2BC79]/50 text-brand-700 dark:text-[#F2BC79] font-bold text-xs transition-all cursor-pointer"
           >
             <Terminal className="w-4 h-4" />
             AI Judge &amp; Submissions
           </Link>
           <Link
             to="/organizer/scanner"
-            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs shadow-sm hover:bg-emerald-700 transition-all cursor-pointer"
+            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 transition-all cursor-pointer"
           >
             <QrCode className="w-4 h-4" />
             Open Scanner
           </Link>
           <button
             onClick={exportCSV}
-            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:border-indigo-500 text-slate-700 dark:text-slate-300 cursor-pointer"
+            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:border-indigo-500 text-slate-700 dark:text-slate-300 cursor-pointer"
           >
             <Download className="w-4 h-4" />
             Export CSV
@@ -159,20 +157,20 @@ export const ManageRegistrationsPage: React.FC = () => {
           placeholder="Filter attendees by name, email, or ticket code..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
+          className="w-full pl-10 pr-4 py-2.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
         />
       </div>
 
       {/* Mobile Card List (md:hidden) */}
       <div className="block md:hidden space-y-3">
         {loading ? (
-          <div className="space-y-3 animate-pulse">
+          <div className="space-y-3">
             {[1, 2, 3].map((n) => (
-              <div key={n} className="h-28 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl" />
+              <div key={n} className="h-28 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded" />
             ))}
           </div>
         ) : filteredRegistrations.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-500 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+          <div className="p-8 text-center text-xs text-slate-500 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-800">
             No attendees matching your query.
           </div>
         ) : (
@@ -183,7 +181,7 @@ export const ManageRegistrationsPage: React.FC = () => {
             return (
               <div
                 key={reg._id}
-                className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3"
+                className="p-4 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -195,7 +193,7 @@ export const ManageRegistrationsPage: React.FC = () => {
                     </div>
                   </div>
                   <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-bold ${
                       isCheckedIn
                         ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                         : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300'
@@ -218,8 +216,8 @@ export const ManageRegistrationsPage: React.FC = () => {
                 </div>
 
                 {sub && (
-                  <div className="p-2.5 rounded-xl bg-[#FDF7F4] dark:bg-slate-800/70 border border-[#F2C4B3]/60 dark:border-slate-700 space-y-1.5">
-                    <div className="text-[11px] font-bold text-[#11468C] dark:text-[#F2BC79] truncate">
+                  <div className="p-2.5 rounded bg-[#FDF7F4] dark:bg-slate-800/70 border border-[#F2C4B3]/60 dark:border-slate-700 space-y-1.5">
+                    <div className="text-[11px] font-bold text-brand-700 dark:text-[#F2BC79] truncate">
                       Project: {sub.projectTitle}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -227,7 +225,7 @@ export const ManageRegistrationsPage: React.FC = () => {
                         href={sub.githubUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200"
                       >
                         <Code2 className="w-3 h-3" /> GitHub
                       </a>
@@ -235,7 +233,7 @@ export const ManageRegistrationsPage: React.FC = () => {
                         href={sub.prototypeUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-[#0F528C] dark:text-[#0798F2]"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-brand-600 dark:text-brand-400"
                       >
                         <ExternalLink className="w-3 h-3" /> Prototype
                       </a>
@@ -243,7 +241,7 @@ export const ManageRegistrationsPage: React.FC = () => {
                         href={resolveAssetUrl(sub.pptUrl)}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-[#11468C] dark:text-[#F2BC79]"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-brand-700 dark:text-[#F2BC79]"
                       >
                         <FileText className="w-3 h-3" /> PPT
                       </a>
@@ -253,7 +251,7 @@ export const ManageRegistrationsPage: React.FC = () => {
 
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-1 rounded-lg">
+                    <span className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-1 rounded">
                       {reg.ticket?.ticketCode || '—'}
                     </span>
                     {reg.ticket?.ticketCode && (
@@ -275,7 +273,7 @@ export const ManageRegistrationsPage: React.FC = () => {
                   {!isCheckedIn && reg.ticket?.ticketCode && (
                     <button
                       onClick={() => handleManualCheckIn(reg.ticket.ticketCode)}
-                      className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs cursor-pointer"
+                      className="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer"
                     >
                       Verify Check-in
                     </button>
@@ -288,11 +286,11 @@ export const ManageRegistrationsPage: React.FC = () => {
       </div>
 
       {/* Desktop/Tablet Table (hidden md:block) */}
-      <div className="hidden md:block bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-md overflow-hidden">
+      <div className="hidden md:block bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-800 overflow-hidden">
         {loading ? (
-          <div className="p-8 space-y-3 animate-pulse">
+          <div className="p-8 space-y-3">
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-10 bg-slate-100 dark:bg-slate-800 rounded-lg" />
+              <div key={n} className="h-10 bg-slate-100 dark:bg-slate-800 rounded" />
             ))}
           </div>
         ) : filteredRegistrations.length === 0 ? (
@@ -328,7 +326,7 @@ export const ManageRegistrationsPage: React.FC = () => {
                       <td className="px-6 py-4">
                         {sub ? (
                           <div className="space-y-1">
-                            <div className="font-bold text-[#11468C] dark:text-[#F2BC79] text-xs">
+                            <div className="font-bold text-brand-700 dark:text-[#F2BC79] text-xs">
                               {sub.projectTitle}
                             </div>
                             <div className="flex flex-wrap gap-1.5">
@@ -344,7 +342,7 @@ export const ManageRegistrationsPage: React.FC = () => {
                                 href={sub.prototypeUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/40 text-[#0F528C] dark:text-[#0798F2] text-[11px] font-bold"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/40 text-brand-600 dark:text-brand-400 text-[11px] font-bold"
                               >
                                 <ExternalLink className="w-3 h-3" /> Prototype
                               </a>
@@ -352,7 +350,7 @@ export const ManageRegistrationsPage: React.FC = () => {
                                 href={resolveAssetUrl(sub.pptUrl)}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FDF7F4] dark:bg-slate-800 text-[#11468C] dark:text-[#F2BC79] text-[11px] font-bold border border-[#F2C4B3]/60 dark:border-slate-700"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FDF7F4] dark:bg-slate-800 text-brand-700 dark:text-[#F2BC79] text-[11px] font-bold border border-[#F2C4B3]/60 dark:border-slate-700"
                               >
                                 <FileText className="w-3 h-3" /> PPT
                               </a>
@@ -367,7 +365,7 @@ export const ManageRegistrationsPage: React.FC = () => {
                       </td>
                       <td className="px-6 py-4">
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-bold ${
                             isCheckedIn
                               ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                               : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300'
@@ -384,7 +382,7 @@ export const ManageRegistrationsPage: React.FC = () => {
                         {!isCheckedIn && reg.ticket?.ticketCode && (
                           <button
                             onClick={() => handleManualCheckIn(reg.ticket.ticketCode)}
-                            className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 font-bold text-[11px] cursor-pointer"
+                            className="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 font-bold text-[11px] cursor-pointer"
                           >
                             Verify Check-in
                           </button>

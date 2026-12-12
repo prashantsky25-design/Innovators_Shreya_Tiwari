@@ -10,9 +10,7 @@ import {
   Camera,
   CameraOff,
   X,
-  Sparkles,
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 
 interface QRScannerModalProps {
   eventId?: string;
@@ -160,12 +158,6 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
         data: res,
       });
 
-      confetti({
-        particleCount: 80,
-        spread: 60,
-        origin: { y: 0.6 },
-      });
-
       if (onSuccessCheckIn) {
         onSuccessCheckIn(res);
       }
@@ -194,11 +186,11 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
   };
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden max-w-lg mx-auto">
+    <div className="bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-800 overflow-hidden max-w-lg mx-auto">
       {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
         <div className="flex items-center gap-2">
-          <div className="p-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+          <div className="p-2 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
             <QrCode className="w-5 h-5" />
           </div>
           <div>
@@ -213,7 +205,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
               stopScanner();
               onClose();
             }}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+            className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
           >
             <X className="w-5 h-5" />
           </button>
@@ -222,15 +214,15 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
 
       {/* Mode Switcher Tabs */}
       <div className="p-4 pb-0">
-        <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
+        <div className="grid grid-cols-2 gap-2 p-1 rounded bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
           <button
             type="button"
             onClick={() => {
               setActiveMode('camera');
             }}
-            className={`flex items-center justify-center gap-1.5 py-2 rounded-xl transition-all ${
+            className={`flex items-center justify-center gap-1.5 py-2 rounded transition-all ${
               activeMode === 'camera'
-                ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-xs'
+                ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400'
                 : 'text-slate-600 dark:text-slate-400'
             }`}
           >
@@ -242,9 +234,9 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
             onClick={() => {
               setActiveMode('manual');
             }}
-            className={`flex items-center justify-center gap-1.5 py-2 rounded-xl transition-all ${
+            className={`flex items-center justify-center gap-1.5 py-2 rounded transition-all ${
               activeMode === 'manual'
-                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400'
                 : 'text-slate-600 dark:text-slate-400'
             }`}
           >
@@ -258,7 +250,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
         {activeMode === 'camera' ? (
           <div className="space-y-3">
             {/* Single Clean Camera Viewport Container */}
-            <div className="relative rounded-2xl overflow-hidden bg-slate-950 min-h-[280px] flex items-center justify-center border border-slate-800">
+            <div className="relative rounded overflow-hidden bg-slate-950 min-h-[280px] flex items-center justify-center border border-slate-800">
               {/* Exactly one unique div ID for html5-qrcode */}
               <div id={scannerId.current} className="w-full" />
 
@@ -278,7 +270,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
                   <button
                     type="button"
                     onClick={startScanner}
-                    className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 shadow-sm transition-all"
+                    className="px-4 py-2 rounded bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all"
                   >
                     Start Camera
                   </button>
@@ -289,8 +281,8 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
             {isCameraRunning && (
               <div className="flex items-center justify-between px-2 text-xs">
                 <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping inline-block" />
-                  Camera active & scanning for QR tickets...
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                  Camera is scanning
                 </span>
                 <button
                   type="button"
@@ -304,7 +296,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
           </div>
         ) : (
           /* Manual Code Entry Panel */
-          <form onSubmit={handleManualSubmit} className="space-y-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+          <form onSubmit={handleManualSubmit} className="space-y-3 p-4 rounded bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
               Enter or Paste Ticket Pass Code (e.g. ESP-XXXXXX-XXXXXX)
             </label>
@@ -315,12 +307,12 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
                 placeholder="ESP-A1B2C3-D4E5F6"
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value)}
-                className="flex-1 px-3 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-white font-mono uppercase"
+                className="flex-1 px-3 py-2.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-white font-mono uppercase"
               />
               <button
                 type="submit"
                 disabled={loading || !manualCode}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold transition-all shadow-sm"
+                className="px-5 py-2.5 rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold transition-all"
               >
                 {loading ? 'Verifying...' : 'Check In'}
               </button>
@@ -334,7 +326,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
         {/* Scan Result Feedback Alert */}
         {scanResult && (
           <div
-            className={`p-4 rounded-2xl border transition-all ${
+            className={`p-4 rounded border transition-all ${
               scanResult.type === 'success'
                 ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
                 : scanResult.type === 'duplicate'
@@ -357,7 +349,6 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
                     <div>Ticket Code: <code className="font-mono font-bold">{scanResult.data.ticketCode}</code></div>
                     <div>Checked in at: {new Date(scanResult.data.verifiedAt).toLocaleTimeString()}</div>
                     <div className="mt-2 text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5" />
                       <span>+10 EventCoins credited & Certificate issued</span>
                     </div>
                   </>

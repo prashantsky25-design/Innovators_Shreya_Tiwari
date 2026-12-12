@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext.js';
 import { api } from '../../services/api.js';
-import { User, Mail, Briefcase, Tag, ShieldCheck, Check, KeyRound } from 'lucide-react';
+import { ShieldCheck, Check, KeyRound } from 'lucide-react';
 
 export const ProfileSettingsPage: React.FC = () => {
   const { user, refreshUser } = useAuth();
@@ -91,14 +91,14 @@ export const ProfileSettingsPage: React.FC = () => {
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div className="space-y-1">
-        <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Profile & Preferences</h1>
+        <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Profile settings</h1>
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Manage your personal details, organizations, interests, and community security settings
         </p>
       </div>
 
       {/* Account Type Card */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+      <div className="p-4 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
         <div className="flex items-center gap-3">
           {user?.avatarUrl ? (
             <img
@@ -118,23 +118,23 @@ export const ProfileSettingsPage: React.FC = () => {
         </div>
 
         <div className="text-right">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 uppercase tracking-wide">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 uppercase tracking-wide">
             {user?.authProvider === 'google' ? 'Google Account' : 'Standard Account'}
           </span>
           <div className="text-[10px] text-slate-400 mt-1 capitalize">Role: {user?.role}</div>
         </div>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-md space-y-6">
+      <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded border border-slate-200 dark:border-slate-800 space-y-6">
         {success && (
-          <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
+          <div className="p-3 rounded bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
             <Check className="w-4 h-4" />
             Profile updated successfully!
           </div>
         )}
 
         {error && (
-          <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs">
+          <div className="p-3 rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs">
             {error}
           </div>
         )}
@@ -147,7 +147,7 @@ export const ProfileSettingsPage: React.FC = () => {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
+              className="w-full px-3 py-2.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
             />
           </div>
 
@@ -157,7 +157,7 @@ export const ProfileSettingsPage: React.FC = () => {
               type="email"
               disabled
               value={user?.email || ''}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/50 text-xs text-slate-400 cursor-not-allowed"
+              className="w-full px-3 py-2.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/50 text-xs text-slate-400 cursor-not-allowed"
             />
           </div>
 
@@ -170,7 +170,7 @@ export const ProfileSettingsPage: React.FC = () => {
               value={organization}
               onChange={(e) => setOrganization(e.target.value)}
               placeholder="e.g. National Institute of Tech"
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
+              className="w-full px-3 py-2.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
             />
           </div>
 
@@ -183,7 +183,7 @@ export const ProfileSettingsPage: React.FC = () => {
               value={avatarUrl}
               onChange={(e) => setAvatarUrl(e.target.value)}
               placeholder="https://images.unsplash.com/..."
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
+              className="w-full px-3 py-2.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
             />
           </div>
 
@@ -196,7 +196,7 @@ export const ProfileSettingsPage: React.FC = () => {
               value={interests}
               onChange={(e) => setInterests(e.target.value)}
               placeholder="AI/ML, Hackathons, Web Development"
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
+              className="w-full px-3 py-2.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
             />
           </div>
 
@@ -222,7 +222,7 @@ export const ProfileSettingsPage: React.FC = () => {
             <button
               type="submit"
               disabled={saving}
-              className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
+              className="w-full py-3 rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs transition-all cursor-pointer"
             >
               {saving ? 'Saving...' : 'Save Profile Changes'}
             </button>
@@ -231,14 +231,14 @@ export const ProfileSettingsPage: React.FC = () => {
       </div>
 
       {/* Security & Password Card */}
-      <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-md space-y-4">
+      <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded border border-slate-200 dark:border-slate-800 space-y-4">
         <div className="flex items-center gap-2">
           <KeyRound className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
           <h2 className="text-base font-bold text-slate-900 dark:text-white">Security & Password</h2>
         </div>
 
         {user?.authProvider === 'google' ? (
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+          <div className="p-4 rounded bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
             <div className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-500" />
               Signed in with Google
@@ -250,12 +250,12 @@ export const ProfileSettingsPage: React.FC = () => {
         ) : (
           <form onSubmit={handlePasswordChange} className="space-y-3">
             {passwordSuccess && (
-              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs border border-emerald-200 dark:border-emerald-800">
+              <div className="p-3 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs border border-emerald-200 dark:border-emerald-800">
                 {passwordSuccess}
               </div>
             )}
             {passwordError && (
-              <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-xs border border-red-200 dark:border-red-800">
+              <div className="p-3 rounded bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-xs border border-red-200 dark:border-red-800">
                 {passwordError}
               </div>
             )}
@@ -269,7 +269,7 @@ export const ProfileSettingsPage: React.FC = () => {
                 required
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
+                className="w-full px-3 py-2 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
               />
             </div>
 
@@ -283,7 +283,7 @@ export const ProfileSettingsPage: React.FC = () => {
                 minLength={6}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
+                className="w-full px-3 py-2 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
               />
             </div>
 
@@ -297,14 +297,14 @@ export const ProfileSettingsPage: React.FC = () => {
                 minLength={6}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
+                className="w-full px-3 py-2 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-white"
               />
             </div>
 
             <button
               type="submit"
               disabled={passwordSaving}
-              className="py-2.5 px-4 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold text-xs hover:bg-slate-800 transition-all cursor-pointer"
+              className="py-2.5 px-4 rounded bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold text-xs hover:bg-slate-800 transition-all cursor-pointer"
             >
               {passwordSaving ? 'Updating...' : 'Change Password'}
             </button>
