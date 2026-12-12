@@ -83,7 +83,7 @@ export const connectDB = async (): Promise<void> => {
         }
       }
     }
-    if (config.nodeEnv === 'production') throw err;
+    if (config.nodeEnv === 'production' && process.env.ALLOW_MONGO_FALLBACK !== 'true') throw err;
     console.warn(`⚠️ Failed connecting to primary MongoDB (${err.message}). Falling back to local MongoDB...`);
     try {
       const memoryUri = await startLocalPersistentMongo();
