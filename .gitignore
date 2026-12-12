@@ -9,16 +9,33 @@ node_modules/
 *.key
 *service-account*.json
 firebase-adminsdk-*.json
+/.aws/
 
-# Runtime uploads & local DB data
-backend/uploads/submissions/
-backend/uploads/certificates/*.pdf
+# Local tooling and installations
+/.agents/
+/.codex/
+/.vercel/
+/.ollama/
+
+# Runtime uploads, private pitch decks, and local database data
+/uploads/
+/backend/uploads/
+project-decks/
 .local-mongo-data/
-backend/.local-mongo-data/
 
-# Build files
+# Build, test, and tool caches
 dist/
 build/
+coverage/
+.nyc_output/
+.vite/
+.vite-temp/
+.cache/
+.eslintcache
+*.tsbuildinfo
+
+# Locally generated demo recordings
+/demo-media/
 
 # Logs
 *.log
@@ -27,3 +44,6 @@ build/
 .DS_Store
 Thumbs.db
 .vscode/
+.idea/
+*.swp
+*~

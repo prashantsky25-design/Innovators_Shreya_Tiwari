@@ -31,6 +31,7 @@ const startLocalPersistentMongo = async (): Promise<string> => {
 export const connectDB = async (): Promise<void> => {
   try {
     let uri = config.mongoUri;
+    if (!uri && config.nodeEnv === 'production') throw new Error('Set a production MONGODB_URI.');
 
     if (!uri) {
       console.log('🔄 No MONGODB_URI provided. Initializing local persistent MongoDB server...');
@@ -50,6 +51,7 @@ export const connectDB = async (): Promise<void> => {
 
     console.log(`🎉 MongoDB successfully connected: ${mongoose.connection.host}/${mongoose.connection.name}`);
   } catch (err: any) {
+    if (config.nodeEnv === 'production') throw err;
     console.warn(`⚠️ Failed connecting to primary MongoDB (${err.message}). Falling back to local MongoDB...`);
     try {
       const memoryUri = await startLocalPersistentMongo();
