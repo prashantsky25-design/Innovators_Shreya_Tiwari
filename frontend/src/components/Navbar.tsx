@@ -1,373 +1,198 @@
-import React, { useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext.js';
-import { useTheme } from '../context/ThemeContext.js';
-import { getUserSlug, getUserHomePath } from '../services/api.js';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Compass,
-  Trophy,
-  Award,
-  Bell,
-  Sun,
-  Moon,
-  Menu,
-  X,
-  QrCode,
-  Coins,
-  LogOut,
-  User as UserIcon,
-  FileBadge2,
-  PlusCircle,
-  LayoutDashboard,
-  ScanLine,
-  Home,
+  Award, Bell, ChevronDown, Coins, Compass, FileBadge2, LayoutDashboard, LogOut, Menu, Moon,
+  Plus, QrCode, ScanLine, Settings, Sun, Trophy, X, type LucideIcon,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext.js';
+import { useLocale } from '../context/LocaleContext.js';
+import { useTheme } from '../context/ThemeContext.js';
+import { getUserHomePath, getUserSlug } from '../services/api.js';
+import { LanguagePicker } from './LanguagePicker.js';
 
-export const Navbar: React.FC = () => {
+type NavItem = { to: string; label: string; Icon?: LucideIcon; aliases?: string[]; includeChildren?: boolean };
+type NavMenu = 'site' | 'account';
+
+function NavigationLinks({ items, pathname, close }: { items: NavItem[]; pathname: string; close?: () => void }) {
+  return <ul className="site-nav-links">
+    {items.map(({ to, label, Icon, aliases = [], includeChildren }) => {
+      const paths = [to, ...aliases];
+      const current = paths.includes(pathname) ? 'page' :
+        includeChildren && paths.some((path) => pathname.startsWith(path + '/')) ? 'location' : undefined;
+      return <li key={to}>
+        <Link to={to} aria-current={current} onClick={close}>
+          {Icon && <Icon size={16} aria-hidden="true" />}
+          <span>{label}</span>
+        </Link>
+      </li>;
+    })}
+  </ul>;
+}
+
+export function Navbar() {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { t } = useLocale();
   const navigate = useNavigate();
   const location = useLocation();
+  const pathname = location.pathname.replace(/\/$/, '') || '/';
+  const [menu, setMenu] = useState<{ name: NavMenu; locationKey: string } | null>(null);
+  const [failedAvatar, setFailedAvatar] = useState('');
+  const siteButton = useRef<HTMLButtonElement>(null);
+  const sitePanel = useRef<HTMLElement>(null);
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const accountPanel = useRef<HTMLElement>(null);
+  const openMenu = menu?.locationKey === location.key ? menu.name : undefined;
+  const close = () => setMenu(null);
+  const toggle = (name: NavMenu) => setMenu(openMenu === name ? null : { name, locationKey: location.key });
 
-  const handleLogout = () => {
+  useEffect(() => {
+    setMenu((current) => current?.locationKey === location.key ? current : null);
+  }, [location.key]);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const button = openMenu === 'site' ? siteButton.current : accountButton.current;
+    const panel = openMenu === 'site' ? sitePanel.current : accountPanel.current;
+    const desktop = window.matchMedia('(min-width: 76rem)');
+    const dismissOutside = ({ target }: Event) => {
+      if (target instanceof Node && !button?.contains(target) && !panel?.contains(target)) setMenu(null);
+    };
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setMenu(null);
+      button?.focus();
+    };
+    const dismissOnResize = () => setMenu(null);
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('focusin', dismissOutside);
+    document.addEventListener('keydown', dismissOnEscape);
+    desktop.addEventListener('change', dismissOnResize);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('focusin', dismissOutside);
+      document.removeEventListener('keydown', dismissOnEscape);
+      desktop.removeEventListener('change', dismissOnResize);
+    };
+  }, [openMenu]);
+
+  const organizer = user?.role === 'organizer';
+  const participant = user?.role === 'participant';
+  const admin = user?.role === 'admin';
+  const participantPath = `/participants/${getUserSlug(user)}`;
+  const workspace: NavItem = {
+    to: getUserHomePath(user),
+    aliases: [admin ? '/admin/dashboard' : organizer ? '/organizer/dashboard' : '/participant/dashboard'],
+    label: admin ? t('Administration', 'प्रशासन') : t('Dashboard', 'कार्यक्षेत्र'),
+    Icon: LayoutDashboard,
+  };
+  const browse: NavItem[] = [
+    { to: '/events', label: t('Events', 'कार्यक्रम'), includeChildren: true },
+    { to: '/hackathons', label: t('Hackathons', 'हॅकाथॉन'), includeChildren: true },
+    ...(!organizer ? [{ to: '/leaderboard', label: t('Leaderboard', 'गुणतालिका') }] : []),
+  ];
+  const shortcuts: NavItem[] = organizer ? [
+    { to: '/organizer/events/new', label: t('Add event', 'कार्यक्रम जोडा'), Icon: Plus },
+    { to: '/organizer/scanner', label: t('Gate scanner', 'प्रवेश स्कॅनर'), Icon: ScanLine },
+  ] : participant ? [
+    { to: `${participantPath}/tickets`, aliases: ['/participant/tickets'], label: t('My QR pass', 'माझे QR प्रवेशपत्र'), Icon: QrCode },
+    { to: `${participantPath}/certificates`, aliases: ['/participant/certificates'], label: t('Certificates', 'प्रमाणपत्रे'), Icon: FileBadge2 },
+  ] : [];
+  const accountLinks: NavItem[] = [
+    { to: '/judging', label: t('Assigned assessments', 'नेमलेली परीक्षणे'), Icon: Award, includeChildren: true },
+    ...(participant ? [
+      { to: `${participantPath}/rewards`, aliases: ['/participant/rewards'], label: t('EventCoins & rewards', 'इव्हेंट कॉइन्स आणि बक्षिसे'), Icon: Coins },
+      { to: `${participantPath}/profile`, aliases: ['/participant/profile'], label: t('Profile settings', 'प्रोफाइल सेटिंग्ज'), Icon: Settings },
+    ] : []),
+  ];
+  const notifications: NavItem = {
+    to: participant ? `${participantPath}/notifications` : '/participant/notifications',
+    aliases: ['/participant/notifications'],
+    label: t('Notifications', 'सूचना'),
+    Icon: Bell,
+  };
+  const signOut = () => {
+    close();
     logout();
     navigate('/');
   };
 
-  const isActive = (path: string) => location.pathname === path;
-  const isOrganizer = user?.role === 'organizer';
-  const isParticipant = user?.role === 'participant';
-  const userSlug = getUserSlug(user);
-  const participantBase = `/participants/${userSlug}`;
-  const organizerBase = `/organizer/${userSlug}`;
-
-  const navLinkClass = (path: string, accent = 'navy') => {
-    const activeColors =
-      accent === 'amber'
-        ? 'bg-[#F2BC79]/25 dark:bg-[#F2BC79]/15 text-[#11468C] dark:text-[#F2BC79] font-bold border border-[#F2BC79]/50'
-        : accent === 'emerald'
-        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800'
-        : 'bg-[#0798F2]/12 dark:bg-[#0798F2]/20 text-[#11468C] dark:text-[#0798F2] font-bold border border-[#0798F2]/30';
-    return `flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-sm whitespace-nowrap shrink-0 transition-all ${
-      isActive(path)
-        ? activeColors
-        : 'text-slate-600 dark:text-slate-300 hover:text-[#11468C] dark:hover:text-[#0798F2] hover:bg-[#F2C4B3]/15 dark:hover:bg-slate-800/70 font-medium border border-transparent'
-    }`;
-  };
-
   return (
-    <nav className="sticky top-0 z-40 w-full backdrop-blur-xl bg-white/92 dark:bg-[#07152B]/92 border-b border-slate-200/80 dark:border-[#0F528C]/40 transition-colors">
-      <div className="h-1 w-full bg-gradient-to-r from-[#11468C] via-[#0798F2] to-[#F2BC79]" />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 sm:h-18 gap-2 sm:gap-4">
-          {/* Brand Logo */}
-          <Link to="/" className="flex items-center gap-2 group py-1 shrink-0">
-            <div className="h-10 sm:h-12 px-2.5 py-1 rounded-xl bg-white shadow-sm border border-slate-200/90 flex items-center justify-center group-hover:scale-[1.03] transition-transform">
-              <img
-                src="/logo.png"
-                alt="NexusGate — Events, Hackathons & Verified Access"
-                className="h-7 sm:h-9 w-auto object-contain"
-              />
-            </div>
-          </Link>
+    <header className="civic-nav sticky top-0 z-50 w-full">
+      <a className="civic-skip-link civic-button" href="#main-content">{t('Skip to content', 'मुख्य मजकुराकडे जा')}</a>
+      <div className="site-nav-bar">
+        <Link to="/" className="civic-wordmark" aria-label="NexusGate" onClick={close}>
+          <img src="/favicon.svg?v=nexusgate" alt="" width={24} height={24} />
+          NEXUSGATE<span aria-hidden="true">.</span>
+        </Link>
 
-          {/* Desktop Role-Aware Navigation Links */}
-          <div className="hidden md:flex items-center gap-1 bg-slate-50/90 dark:bg-slate-900/80 px-1.5 py-1.5 rounded-2xl border border-slate-200/70 dark:border-slate-800 overflow-x-auto max-w-full scrollbar-none">
-            <Link to="/" className={navLinkClass('/')}>
-              <Home className="w-4 h-4 text-[#11468C] dark:text-[#0798F2]" />
-              Home
+        <nav className="site-nav-desktop" aria-label={t('Main navigation', 'मुख्य नेव्हिगेशन')}>
+          <NavigationLinks items={browse} pathname={pathname} />
+          {user && <div className="site-nav-shortcuts">
+            <NavigationLinks items={[...(organizer || admin ? [workspace] : []), ...shortcuts]} pathname={pathname} />
+          </div>}
+        </nav>
+
+        <div className="site-nav-tools">
+          <div className="site-nav-language"><LanguagePicker /></div>
+          <button type="button" onClick={toggleTheme} className="site-nav-icon" aria-label={t('Toggle theme', 'रंगसंगती बदला')} aria-pressed={theme === 'dark'}>
+            {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+          </button>
+
+          {user ? <>
+            {participant && <Link className="site-nav-rewards" to={`${participantPath}/rewards`} aria-label={`${t('EventCoins balance', 'इव्हेंट कॉइन्स शिल्लक')} ${user.eventCoinsBalance ?? 0}`}>
+              <Coins size={16} aria-hidden="true" /><span>{user.eventCoinsBalance ?? 0}</span>
+            </Link>}
+            <Link className="site-nav-icon site-nav-notifications" to={notifications.to} aria-label={notifications.label} aria-current={pathname === notifications.to || pathname === '/participant/notifications' ? 'page' : undefined}>
+              <Bell size={18} aria-hidden="true" />
             </Link>
+            <div className="site-nav-account">
+              <button type="button" ref={accountButton} className="site-nav-account-toggle" aria-expanded={openMenu === 'account'}
+                aria-controls="account-navigation" aria-label={`${t('Account', 'खाते')} · ${user.name}`} onClick={() => toggle('account')}>
+                {user.avatarUrl && user.avatarUrl !== failedAvatar
+                  ? <img src={user.avatarUrl} alt="" onError={() => setFailedAvatar(user.avatarUrl ?? '')} />
+                  : <span className="site-nav-initial" aria-hidden="true">{user.name.charAt(0).toUpperCase()}</span>}
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+              <nav id="account-navigation" ref={accountPanel} className="site-nav-account-panel" aria-label={t('Account navigation', 'खाते नेव्हिगेशन')} hidden={openMenu !== 'account'}>
+                <p className="site-nav-account-name">{user.name}</p>
+                <NavigationLinks items={[workspace, ...accountLinks]} pathname={pathname} close={close} />
+                <button type="button" className="site-nav-signout" onClick={signOut}><LogOut size={16} aria-hidden="true" />{t('Sign out', 'बाहेर पडा')}</button>
+              </nav>
+            </div>
+          </> : <div className="site-nav-auth">
+              <Link className="site-nav-signin" to="/login" aria-current={pathname === '/login' ? 'page' : undefined}>{t('Sign in', 'प्रवेश करा')}</Link>
+              <Link className="civic-button civic-button-primary" to="/signup" aria-current={pathname === '/signup' ? 'page' : undefined}>{t('Join free', 'मोफत नोंदणी')}</Link>
+          </div>}
 
-            {isOrganizer ? (
-              <>
-                <Link to={organizerBase} className={navLinkClass(organizerBase)}>
-                  <LayoutDashboard className="w-4 h-4 text-[#0798F2]" />
-                  Dashboard
-                </Link>
-
-                <Link to="/organizer/events/new" className={navLinkClass('/organizer/events/new')}>
-                  <PlusCircle className="w-4 h-4 text-[#11468C] dark:text-[#F2BC79]" />
-                  Add Event
-                </Link>
-
-                <Link to="/organizer/scanner" className={navLinkClass('/organizer/scanner', 'emerald')}>
-                  <ScanLine className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  Gate Scanner
-                </Link>
-
-                <Link to="/events" className={navLinkClass('/events')}>
-                  <Compass className="w-4 h-4 text-[#0F528C] dark:text-[#0798F2]" />
-                  Events
-                </Link>
-
-                <Link to="/hackathons" className={navLinkClass('/hackathons', 'amber')}>
-                  <Trophy className="w-4 h-4 text-amber-500" />
-                  Hackathons
-                </Link>
-              </>
-            ) : (
-              <>
-                <Link to="/events" className={navLinkClass('/events')}>
-                  <Compass className="w-4 h-4 text-[#0798F2]" />
-                  Events
-                </Link>
-
-                <Link to="/hackathons" className={navLinkClass('/hackathons', 'amber')}>
-                  <Trophy className="w-4 h-4 text-amber-500" />
-                  Hackathons
-                </Link>
-
-                {isParticipant && (
-                  <>
-                    <Link to={`${participantBase}/tickets`} className={navLinkClass(`${participantBase}/tickets`, 'emerald')}>
-                      <QrCode className="w-4 h-4 text-emerald-500" />
-                      My QR Pass
-                    </Link>
-
-                    <Link to={`${participantBase}/certificates`} className={navLinkClass(`${participantBase}/certificates`)}>
-                      <FileBadge2 className="w-4 h-4 text-[#0798F2]" />
-                      Certificates
-                    </Link>
-                  </>
-                )}
-
-                <Link to="/leaderboard" className={navLinkClass('/leaderboard')}>
-                  <Award className="w-4 h-4 text-[#F2BC79]" />
-                  Leaderboard
-                </Link>
-              </>
-            )}
-          </div>
-
-          {/* Right Action Icons & Auth Profile */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            <button
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className="p-2 rounded-xl text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4 text-[#11468C]" />
-              )}
-            </button>
-
-            {user ? (
-              <div className="flex items-center gap-1.5 sm:gap-2.5">
-                {isParticipant && (
-                  <Link
-                    to="/participant/rewards"
-                    className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#FDF7F4] dark:bg-[#F2BC79]/15 border border-[#F2BC79]/60 text-[#11468C] dark:text-[#F2BC79] text-xs font-bold shadow-2xs"
-                    title="EventCoins Balance"
-                  >
-                    <Coins className="w-3.5 h-3.5 text-[#E5A353]" />
-                    <span>{user.eventCoinsBalance}</span>
-                  </Link>
-                )}
-
-                <Link
-                  to="/participant/notifications"
-                  aria-label="Notifications"
-                  className="p-2 rounded-xl text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 bg-slate-100 dark:bg-slate-800 transition-colors"
-                >
-                  <Bell className="w-4 h-4" />
-                </Link>
-
-                <Link
-                  to={getUserHomePath(user)}
-                  className="flex items-center gap-2 p-1 sm:pl-2.5 rounded-full border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 hover:border-[#0798F2] transition-colors"
-                >
-                  <div className="text-left hidden lg:block pr-1">
-                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 line-clamp-1">
-                      {user.name}
-                    </div>
-                    <div className="text-[10px] text-[#0F528C] dark:text-[#0798F2] font-semibold capitalize">
-                      {isOrganizer ? 'Organizer' : 'Participant'}
-                    </div>
-                  </div>
-                  {user.avatarUrl ? (
-                    <img src={user.avatarUrl} alt={user.name} className="w-8 h-8 rounded-full object-cover" />
-                  ) : (
-                    <div className="w-8 h-8 rounded-full bg-[#11468C] text-white flex items-center justify-center font-bold text-xs">
-                      {user.name.charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                </Link>
-
-                <button
-                  onClick={handleLogout}
-                  title="Sign Out"
-                  aria-label="Sign out"
-                  className="hidden sm:block p-2 text-slate-400 hover:text-red-500 dark:hover:text-red-400 transition-colors"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Link
-                  to="/login"
-                  className="px-3 py-1.5 text-xs sm:text-sm font-semibold text-[#11468C] dark:text-slate-200 hover:text-[#0798F2] transition-colors"
-                >
-                  Sign In
-                </Link>
-                <Link
-                  to="/signup"
-                  className="px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#11468C] to-[#0F528C] hover:from-[#0F528C] hover:to-[#0798F2] rounded-xl shadow-md shadow-[#11468C]/20 transition-all"
-                >
-                  Join Free
-                </Link>
-              </div>
-            )}
-
-            {/* Mobile Hamburger Toggle */}
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label="Toggle menu"
-              className="md:hidden p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
-          </div>
+          <button type="button" ref={siteButton} className="site-nav-icon site-nav-menu-toggle" aria-label={t('Toggle menu', 'मेनू उघडा किंवा बंद करा')}
+            aria-expanded={openMenu === 'site'} aria-controls="site-menu" onClick={() => toggle('site')}>
+            {openMenu === 'site' ? <X size={21} aria-hidden="true" /> : <Menu size={21} aria-hidden="true" />}
+          </button>
         </div>
       </div>
 
-      {/* Mobile Drawer Menu (Role-Aware) */}
-      {mobileMenuOpen && (
-        <div className="md:hidden border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 pt-2 pb-6 space-y-2.5">
-          <Link
-            to="/"
-            onClick={() => setMobileMenuOpen(false)}
-            className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <Home className="w-5 h-5 text-[#11468C] dark:text-[#0798F2]" />
-            Home
-          </Link>
-          {isOrganizer ? (
-            <>
-              <Link
-                to="/organizer/dashboard"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-[#11468C] dark:text-[#0798F2] hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <LayoutDashboard className="w-5 h-5" />
-                Organizer Dashboard
-              </Link>
-              <Link
-                to="/organizer/events/new"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <PlusCircle className="w-5 h-5 text-[#0798F2]" />
-                Add Event / Hackathon
-              </Link>
-              <Link
-                to="/organizer/scanner"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-slate-800"
-              >
-                <ScanLine className="w-5 h-5" />
-                Gate QR Scanner
-              </Link>
-              <Link
-                to="/events"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <Compass className="w-5 h-5 text-[#0F528C]" />
-                Browse Events
-              </Link>
-              <Link
-                to="/hackathons"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <Trophy className="w-5 h-5 text-amber-500" />
-                Browse Hackathons
-              </Link>
-            </>
-          ) : (
-            <>
-              <Link
-                to="/events"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <Compass className="w-5 h-5 text-[#0798F2]" />
-                Explore Events
-              </Link>
-              <Link
-                to="/hackathons"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <Trophy className="w-5 h-5 text-amber-500" />
-                Explore Hackathons
-              </Link>
-              <Link
-                to="/leaderboard"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <Award className="w-5 h-5 text-[#E5A353]" />
-                Leaderboard
-              </Link>
-
-              {isParticipant && (
-                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
-                  <Link
-                    to="/participant/dashboard"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-[#11468C] dark:text-[#0798F2] hover:bg-slate-100 dark:hover:bg-slate-800"
-                  >
-                    <UserIcon className="w-5 h-5" />
-                    Participant Hub
-                  </Link>
-                  <Link
-                    to="/participant/tickets"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  >
-                    <QrCode className="w-5 h-5 text-emerald-500" />
-                    My Gate QR Pass
-                  </Link>
-                  <Link
-                    to="/participant/certificates"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  >
-                    <FileBadge2 className="w-5 h-5 text-[#0798F2]" />
-                    My Certificates
-                  </Link>
-                  <Link
-                    to="/participant/rewards"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  >
-                    <Coins className="w-5 h-5 text-[#E5A353]" />
-                    EventCoins ({user.eventCoinsBalance})
-                  </Link>
-                </div>
-              )}
-            </>
-          )}
-
-          {user && (
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                handleLogout();
-              }}
-              className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
-            >
-              <LogOut className="w-5 h-5" />
-              Sign Out
-            </button>
-          )}
+      <nav id="site-menu" ref={sitePanel} className="site-nav-panel" aria-label={t('Site menu', 'साइट मेनू')} hidden={openMenu !== 'site'}>
+        <div className="site-nav-panel-inner">
+          <section>
+            <h2>{t('Explore', 'शोधा')}</h2>
+            <NavigationLinks items={[{ to: '/', label: t('Home', 'मुखपृष्ठ') }, ...browse]} pathname={pathname} close={close} />
+          </section>
+          {user && <section>
+            <h2>{t('Workspace', 'कार्यक्षेत्र')}</h2>
+            <NavigationLinks items={[workspace, ...shortcuts, notifications, ...accountLinks]} pathname={pathname} close={close} />
+          </section>}
+          <div className="site-nav-panel-footer">
+            <LanguagePicker />
+            {user ? <button type="button" className="site-nav-signout" onClick={signOut}><LogOut size={16} aria-hidden="true" />{t('Sign out', 'बाहेर पडा')}</button> :
+              <div className="civic-actions">
+                <Link className="civic-button" to="/login" onClick={close}>{t('Sign in', 'प्रवेश करा')}</Link>
+                <Link className="civic-button civic-button-primary" to="/signup" onClick={close}>{t('Join free', 'मोफत नोंदणी')}</Link>
+              </div>}
+          </div>
         </div>
-      )}
-    </nav>
+      </nav>
+    </header>
   );
-};
+}

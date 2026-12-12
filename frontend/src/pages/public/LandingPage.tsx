@@ -1,415 +1,132 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, ArrowUpRight, BookOpenCheck, CalendarDays, ClipboardCheck, Code2, GraduationCap, Network, ScanLine } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext.js';
+import { useLocale } from '../../context/LocaleContext.js';
 import { api } from '../../services/api.js';
-import { EventItem } from '../../types/index.js';
-import { EventMap } from '../../components/EventMap.js';
-import {
-  Compass,
-  QrCode,
-  Award,
-  Coins,
-  MapPin,
-  Calendar,
-  Users,
-  ShieldCheck,
-  ArrowRight,
-  Sparkles,
-  CheckCircle2,
-} from 'lucide-react';
+import type { EventItem } from '../../types/index.js';
 
-export const LandingPage: React.FC = () => {
-  const [featuredEvents, setFeaturedEvents] = useState<EventItem[]>([]);
-  const [hackathons, setHackathons] = useState<EventItem[]>([]);
-  const [meetups, setMeetups] = useState<EventItem[]>([]);
-  const [loading, setLoading] = useState(true);
+const eventPath = (event: EventItem) =>
+  `/${event.eventType === 'hackathon' ? 'hackathons' : 'events'}/${event.slug || event._id}`;
+
+export function LandingPage() {
+  const { locale, t } = useLocale();
+  const { user } = useAuth();
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [catalog, setCatalog] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const hostPath = user?.role === 'organizer' || user?.role === 'admin'
+    ? '/organizer/dashboard'
+    : '/login?redirect=/organizer/dashboard';
+  const dateFormat = new Intl.DateTimeFormat(locale === 'mr' ? 'mr-IN' : 'en-IN', {
+    dateStyle: 'medium',
+    timeZone: 'Asia/Kolkata',
+  });
 
   useEffect(() => {
-    const fetchFeatured = async () => {
-      try {
-        const [allRes, hackRes, evRes] = await Promise.all([
-          api.getEvents({ dateFilter: 'all', sort: 'newest' }),
-          api.getEvents({ eventType: 'hackathon', dateFilter: 'all', sort: 'newest' }),
-          api.getEvents({ eventType: 'event', dateFilter: 'all', sort: 'newest' }),
-        ]);
-        if (allRes.success) setFeaturedEvents(allRes.events.slice(0, 6));
-        if (hackRes.success) setHackathons(hackRes.events.slice(0, 3));
-        if (evRes.success) setMeetups(evRes.events.slice(0, 3));
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchFeatured();
-  }, []);
+    let active = true;
+    api.getEvents({ dateFilter: 'upcoming', sort: 'soonest' })
+      .then((response) => {
+        if (!active) return;
+        if (!response.success || !Array.isArray(response.events)) {
+          setCatalog('error');
+          return;
+        }
+        setEvents(response.events.slice(0, 6));
+        setCatalog('ready');
+      })
+      .catch(() => {
+        if (active) setCatalog('error');
+      });
+    return () => { active = false; };
+  }, [attempt]);
+
+  const pillars = [
+    { title: t('Students', 'विद्यार्थी'), detail: t('Choose a challenge and save a project draft while offline.', 'आव्हान निवडा आणि ऑफलाइन प्रकल्पाचा मसुदा जतन करा.'), Icon: GraduationCap },
+    { title: t('Institutions', 'संस्था'), detail: t('Host campus events and set the rules for each competition stage.', 'महाविद्यालयीन कार्यक्रम आयोजित करा आणि प्रत्येक फेरीचे नियम ठरवा.'), Icon: Network },
+    { title: t('Events', 'कार्यक्रम'), detail: t('Register for events and use a signed QR pass to check in.', 'कार्यक्रमांसाठी नोंदणी करा आणि प्रवेशासाठी QR पास वापरा.'), Icon: CalendarDays },
+    { title: t('Hackathons', 'हॅकाथॉन'), detail: t('Submit the materials each round requires, from an idea pitch to a working prototype.', 'कल्पनेपासून कार्यरत प्रात्यक्षिकापर्यंत प्रत्येक फेरीसाठी आवश्यक सामग्री सादर करा.'), Icon: Code2 },
+    { title: t('Evidence review', 'पुराव्यांचे परीक्षण'), detail: t('Give reviewers specific references to your submitted pitch or repository.', 'परीक्षकांना तुमच्या सादरीकरणाचे किंवा कोडचे नेमके संदर्भ द्या.'), Icon: BookOpenCheck },
+    { title: t('Human decisions', 'मानवी निर्णय'), detail: t('Judges score independently and organizers approve who advances.', 'परीक्षक स्वतंत्र गुण देतात आणि पुढे कोण जाणार हे आयोजक मंजूर करतात.'), Icon: ClipboardCheck },
+    { title: t('Credentials', 'प्रमाणपत्रे'), detail: t('Access your digital passes and verify issued certificates.', 'डिजिटल प्रवेशपत्रे मिळवा आणि जारी केलेली प्रमाणपत्रे पडताळा.'), Icon: ScanLine },
+  ];
+  const [activePillar, setActivePillar] = useState(0);
+  const questions = [
+    [t('What do I need to submit a project?', 'प्रकल्प सादर करण्यासाठी काय आवश्यक आहे?'), t('Register for the hackathon, then check the requirements for your round. An idea round may ask for a short description and pitch deck.', 'हॅकाथॉनसाठी नोंदणी करा, मग फेरीच्या सादरीकरणाच्या अटी तपासा. कल्पना फेरीत थोडक्यात वर्णन आणि सादरीकरण मागितले जाऊ शकते.')],
+    [t('Who decides the results?', 'अधिकृत निकाल कोण ठरवतो?'), t('Judges score projects independently. The organizer reviews those assessments and publishes the results.', 'परीक्षक स्वतंत्रपणे गुण देतात. आयोजक परीक्षण पाहून निकाल प्रकाशित करतात.')],
+    [t('How do I verify a certificate?', 'प्रमाणपत्र कसे पडताळायचे?'), t('Scan the QR code printed on the certificate to open its public verification page.', 'सार्वजनिक पडताळणीचे पान उघडण्यासाठी प्रमाणपत्रावरील QR कोड स्कॅन करा.')],
+  ];
 
   return (
-    <div className="space-y-20 pb-16">
-      {/* Hero Section */}
-      <section className="relative overflow-hidden pt-12 pb-20 md:pt-18 md:pb-24 border-b border-[#F2C4B3]/50 dark:border-[#0F528C]/40 bg-dot-grid bg-gradient-to-br from-[#F2C4B3]/20 via-[#FDF7F4] to-[#0798F2]/10 dark:from-[#11468C]/30 dark:via-[#07152B] dark:to-[#0F528C]/20">
-        {/* Ambient Decorative Glows */}
-        <div className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#0798F2]/15 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#F2BC79]/25 blur-3xl" />
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
-          {/* Large Hero Logo Showcase */}
-          <div className="flex items-center justify-center">
-            <div className="p-3 sm:p-5 rounded-3xl bg-white shadow-xl shadow-[#11468C]/10 border border-[#F2C4B3]/60 dark:border-slate-700/80 inline-flex items-center justify-center">
-              <img
-                src="/logo.png"
-                alt="NexusGate — Events, Hackathons & Verified Access"
-                className="h-20 sm:h-28 md:h-32 w-auto object-contain"
-              />
-            </div>
-          </div>
-
-          {/* Top Hyperlocal Node Badge */}
-          <div>
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/80 dark:bg-[#11468C]/40 border border-[#0798F2]/30 text-[#11468C] dark:text-[#F2BC79] text-xs font-bold shadow-2xs">
-              <Sparkles className="w-3.5 h-3.5 text-[#0798F2]" />
-              <span>From Connections to Creations • Student &amp; Builder Hub</span>
-            </div>
-          </div>
-
-          {/* Main Headline */}
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-[#11468C] dark:text-white max-w-4xl mx-auto leading-[1.12]">
-            Discover What’s Happening Around You.{' '}
-            <span className="font-editorial italic bg-gradient-to-r from-[#0F528C] via-[#0798F2] to-[#F2BC79] dark:from-[#0798F2] dark:via-[#F2BC79] dark:to-[#F2C4B3] bg-clip-text text-transparent">
-              Engage, Attend, and Earn.
-            </span>
-          </h1>
-
-          <p className="text-lg sm:text-xl text-slate-600 dark:text-slate-300 max-w-2xl mx-auto font-normal leading-relaxed">
-            Real-time local meetups, tech hackathons, workshops, and summits. Receive tamper-proof QR tickets, verify attendance on-site, earn EventCoins, and collect official sponsor-branded certificates.
-          </p>
-
-          {/* CTA Buttons — Student-First Discovery */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
-            <Link
-              to="/events"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-gradient-to-r from-[#11468C] to-[#0F528C] hover:from-[#0F528C] hover:to-[#0798F2] text-white font-bold text-base shadow-lg shadow-[#11468C]/25 transition-all"
-            >
-              <Compass className="w-5 h-5" />
-              Explore Events
-            </Link>
-
-            <Link
-              to="/hackathons"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-gradient-to-r from-[#F2BC79] to-[#F2C4B3] hover:brightness-95 text-[#11468C] font-extrabold text-base shadow-lg shadow-[#F2BC79]/30 transition-all"
-            >
-              <Award className="w-5 h-5" />
-              Explore Hackathons
-            </Link>
-          </div>
-
-          <div className="text-xs text-slate-500 dark:text-slate-400">
-            Want to host a campus event or hackathon?{' '}
-            <Link
-              to="/login?redirect=/organizer/dashboard"
-              className="font-bold text-[#0F528C] dark:text-[#0798F2] hover:underline inline-flex items-center gap-1"
-            >
-              Open Organizer Portal <ArrowRight className="w-3 h-3" />
-            </Link>
-          </div>
-
-          {/* Platform Trust KPI Bar */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto pt-10 text-left">
-            <div className="p-4 rounded-2xl bg-white/85 dark:bg-slate-900/80 backdrop-blur-md border border-[#F2C4B3]/50 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 transition-all">
-              <div className="text-2xl font-extrabold text-[#11468C] dark:text-[#0798F2]">100%</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">Verified Attendances</div>
-            </div>
-            <div className="p-4 rounded-2xl bg-white/85 dark:bg-slate-900/80 backdrop-blur-md border border-[#F2C4B3]/50 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 transition-all">
-              <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">Instant</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">QR Check-in & Audio Sync</div>
-            </div>
-            <div className="p-4 rounded-2xl bg-white/85 dark:bg-slate-900/80 backdrop-blur-md border border-[#F2C4B3]/50 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 transition-all">
-              <div className="text-2xl font-extrabold text-[#E5A353] dark:text-[#F2BC79]">+10 Coins</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">Earned per Attendance</div>
-            </div>
-            <div className="p-4 rounded-2xl bg-white/85 dark:bg-slate-900/80 backdrop-blur-md border border-[#F2C4B3]/50 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 transition-all">
-              <div className="text-2xl font-extrabold text-[#0798F2]">AI + QR</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">Sponsor Certificates</div>
-            </div>
+    <div className="civic-landing">
+      <section className="civic-container civic-hero" aria-labelledby="landing-title">
+        <div>
+          <h1 id="landing-title">{t('Campus is where it starts.', 'सुरुवात कॅम्पसमधूनच होते.')}</h1>
+          <p className="civic-intro">{t('Find events worth showing up for, meet your next teammate, and build something at a hackathon.', 'आवडीचे कार्यक्रम शोधा, तुमच्या पुढच्या संघसहकाऱ्याला भेटा आणि हॅकाथॉनमध्ये काहीतरी तयार करा.')}</p>
+          <div className="civic-actions">
+            <Link className="civic-button civic-button-primary" to="/hackathons">{t('Browse hackathons', 'हॅकाथॉन शोधा')} <ArrowRight size={18} aria-hidden="true" /></Link>
+            <Link className="civic-text-link" to="/events">{t('See all events', 'सर्व कार्यक्रम पहा')}</Link>
           </div>
         </div>
+        <figure className="innovation-network" aria-labelledby="network-title">
+          <div className="network-heading">
+            <h2 id="network-title">{t('How NexusGate connects people and projects', 'NexusGate लोकांना आणि प्रकल्पांना कसे जोडते')}</h2>
+            <Network size={19} aria-hidden="true" />
+          </div>
+          <div className="network-map">
+            {pillars.map(({ title, Icon }, index) => <button key={title} type="button" className={`network-node network-node-${index}`}
+              aria-pressed={activePillar === index} onClick={() => setActivePillar(index)}>
+              <Icon size={18} aria-hidden="true" /><span>{title}</span>
+            </button>)}
+          </div>
+          <figcaption aria-live="polite"><strong>{pillars[activePillar].title}</strong><p>{pillars[activePillar].detail}</p></figcaption>
+        </figure>
       </section>
 
-      {/* Featured Hackathons Section */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-        <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4">
+      <section id="opportunities" className="civic-section" aria-labelledby="opportunities-title">
+        <div className="civic-container landing-section">
+          <h2 id="opportunities-title">{t('Upcoming events', 'आगामी कार्यक्रम')}</h2>
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-1">
-              Build Sprints & Competitions
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-              Featured Hackathons
-            </h2>
-          </div>
-          <Link
-            to="/hackathons"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-600 dark:text-amber-400 hover:underline"
-          >
-            View all hackathons <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
-
-        {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="h-80 rounded-2xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {hackathons.map((ev) => (
-              <div
-                key={ev._id}
-                className="group flex flex-col rounded-3xl overflow-hidden bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-[#F2BC79] dark:hover:border-[#F2BC79] transition-all duration-300 shadow-sm hover:shadow-xl hover:shadow-[#11468C]/10 hover:-translate-y-1"
-              >
-                <div className="relative aspect-video overflow-hidden bg-slate-100 dark:bg-slate-800">
-                  <img
-                    src={ev.coverImage}
-                    alt={ev.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-amber-500/95 backdrop-blur-md text-white text-[10px] font-extrabold uppercase">
-                    🏆 Hackathon
-                  </div>
-                  {ev.hackathonDetails?.prizePool && (
-                    <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-slate-950/85 backdrop-blur-md text-amber-300 text-[10px] font-bold">
-                      {ev.hackathonDetails.prizePool}
-                    </div>
-                  )}
-                </div>
-
-                <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                      <Calendar className="w-3.5 h-3.5 text-amber-500" />
-                      <span>{new Date(ev.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-                      <span>•</span>
-                      <MapPin className="w-3.5 h-3.5 text-red-500" />
-                      <span className="truncate">{ev.venueName}</span>
-                    </div>
-
-                    <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 line-clamp-1 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-                      {ev.title}
-                    </h3>
-
-                    <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                      {ev.description}
-                    </p>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                    <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                        {ev.remainingSeats} spots
-                      </span>{' '}
-                      left
-                    </div>
-
-                    <Link
-                      to={`/hackathons/${ev.slug}`}
-                      className="px-3.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-500 text-amber-700 dark:text-amber-300 hover:text-white text-xs font-bold transition-all"
-                    >
-                      Join Hackathon
+            {catalog === 'loading' && <p role="status">{t('Loading events…', 'कार्यक्रम लोड होत आहेत…')}</p>}
+            {catalog === 'error' && <div className="civic-status">
+              <p role="status">{t('The event calendar is unavailable.', 'कार्यक्रमांची दिनदर्शिका उपलब्ध नाही.')}</p>
+              <button className="civic-button" onClick={() => { setCatalog('loading'); setAttempt(attempt + 1); }}>{t('Try again', 'पुन्हा प्रयत्न करा')}</button>
+            </div>}
+            {catalog === 'ready' && (events.length ? (
+              <ul className="event-schedule">
+                {events.map((event) => (
+                  <li key={event._id}>
+                    <Link to={eventPath(event)}>
+                      <time dateTime={event.startDate}>{dateFormat.format(new Date(event.startDate))}</time>
+                      <div><h3>{event.title}</h3><p>{event.venueName}</p></div>
+                      <ArrowUpRight size={17} aria-hidden="true" />
                     </Link>
-                  </div>
-                </div>
-              </div>
-            ))}
+                  </li>
+                ))}
+              </ul>
+            ) : <p>{t('There are no upcoming events listed.', 'आगामी कार्यक्रम अद्याप सूचीबद्ध नाहीत.')}</p>)}
           </div>
-        )}
+        </div>
       </section>
 
-      {/* Upcoming Meetups & Events Section */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-        <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4">
+      <section className="civic-section" aria-labelledby="institutions-title">
+        <div className="civic-container landing-section">
+          <h2 id="institutions-title">{t('Hosting an event?', 'कार्यक्रम आयोजित करत आहात?')}</h2>
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-1">
-              Meetups, Workshops & Summits
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-              Upcoming Community Events
-            </h2>
-          </div>
-          <Link
-            to="/events"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
-          >
-            View all events <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
-
-        {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="h-80 rounded-2xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {meetups.map((ev) => (
-              <div
-                key={ev._id}
-                className="group flex flex-col rounded-3xl overflow-hidden bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-[#0798F2] dark:hover:border-[#0798F2] transition-all duration-300 shadow-sm hover:shadow-xl hover:shadow-[#11468C]/10 hover:-translate-y-1"
-              >
-                <div className="relative aspect-video overflow-hidden bg-slate-100 dark:bg-slate-800">
-                  <img
-                    src={ev.coverImage}
-                    alt={ev.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-slate-950/80 backdrop-blur-md text-white text-[11px] font-bold">
-                    {ev.domain}
-                  </div>
-                  <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-emerald-600/90 backdrop-blur-md text-white text-[11px] font-bold">
-                    {ev.price === 0 ? 'FREE' : `₹${ev.price}`}
-                  </div>
-                </div>
-
-                <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                      <Calendar className="w-3.5 h-3.5 text-indigo-500" />
-                      <span>{new Date(ev.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-                      <span>•</span>
-                      <MapPin className="w-3.5 h-3.5 text-red-500" />
-                      <span className="truncate">{ev.venueName}</span>
-                    </div>
-
-                    <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 line-clamp-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                      {ev.title}
-                    </h3>
-
-                    <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                      {ev.description}
-                    </p>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                    <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      <span className={ev.remainingSeats <= 5 ? 'text-red-500 font-bold' : 'text-emerald-600 dark:text-emerald-400 font-bold'}>
-                        {ev.remainingSeats} seats
-                      </span>{' '}
-                      remaining
-                    </div>
-
-                    <Link
-                      to={`/events/${ev.slug}`}
-                      className="px-3.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-600 text-indigo-600 dark:text-indigo-300 hover:text-white text-xs font-bold transition-all"
-                    >
-                      View Event
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Interactive Map Preview Section */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-        <div className="text-center max-w-2xl mx-auto space-y-2">
-          <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-            OpenStreetMap Integration
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-            Explore Events on the Live Map
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Discover community gatherings, workshops, and hackathons happening right near your neighborhood.
-          </p>
-        </div>
-
-        <EventMap events={featuredEvents} height="420px" />
-      </section>
-
-      {/* How It Works 4-Step Pipeline */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-        <div className="text-center max-w-2xl mx-auto space-y-2">
-          <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-            End-to-End Workflow
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-            How Elevate Works
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            From discovering events to unlocking milestone badges in 4 seamless steps.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-            <div className="w-12 h-12 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-lg">
-              1
-            </div>
-            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Hyperlocal Discovery</h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Filter by domains like AI/ML, Web Dev, Cybersecurity, or Hackathons. Search within custom distance radius on OpenStreetMap.
-            </p>
-          </div>
-
-          <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-            <div className="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-lg">
-              2
-            </div>
-            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Secure Digital Ticket</h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Register instantly. An opaque cryptographic QR token is generated and emailed to your inbox and stored in your profile passbook.
-            </p>
-          </div>
-
-          <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-            <div className="w-12 h-12 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center font-bold text-lg">
-              3
-            </div>
-            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Instant QR Check-In</h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Event staff scan your pass on-site. Server records exact timestamp, prevents duplicate scans, and increments verified attendance.
-            </p>
-          </div>
-
-          <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-            <div className="w-12 h-12 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-lg">
-              4
-            </div>
-            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Coins & Certificates</h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Get +10 EventCoins automatically credited, unlock milestone badges, and download your personalized PDF certificate.
-            </p>
+            <p className="civic-intro">{t('Set up registration, issue QR passes, and manage submissions and judging from the organizer dashboard.', 'आयोजक डॅशबोर्डवर नोंदणी सुरू करा, QR पास जारी करा आणि सादरीकरण व परीक्षण सांभाळा.')}</p>
+            <Link to={hostPath} className="civic-text-link">{t('Open organizer dashboard', 'आयोजक डॅशबोर्ड उघडा')} <ArrowUpRight size={17} aria-hidden="true" /></Link>
           </div>
         </div>
       </section>
 
-      {/* Call to Action Banner */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="rounded-3xl bg-gradient-to-r from-[#11468C] via-[#0F528C] to-[#0798F2] text-white p-8 sm:p-12 relative overflow-hidden shadow-xl shadow-[#11468C]/20">
-          <div className="relative z-10 max-w-2xl space-y-4">
-            <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
-              Ready to Join the Hyperlocal Movement?
-            </h2>
-            <p className="text-sky-100 text-sm sm:text-base leading-relaxed">
-              Create your student profile in seconds, RSVP to upcoming meetups &amp; hackathons, and collect verified sponsor-branded certificates.
-            </p>
-            <div className="pt-2 flex flex-wrap gap-3">
-              <Link
-                to="/signup"
-                className="px-6 py-3 rounded-xl bg-[#F2BC79] hover:bg-[#F2C4B3] text-[#11468C] font-extrabold text-sm shadow-md transition-all"
-              >
-                Create Free Account
-              </Link>
-              <Link
-                to="/hackathons"
-                className="px-6 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-sm border border-white/30 transition-all"
-              >
-                Browse Hackathons
-              </Link>
-            </div>
+      <section className="civic-section" aria-labelledby="questions-title">
+        <div className="civic-container landing-section">
+          <h2 id="questions-title">{t('Before you enter', 'सहभाग घेण्यापूर्वी')}</h2>
+          <div className="civic-faq">
+            {questions.map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}
           </div>
         </div>
       </section>
     </div>
   );
-};
+}
